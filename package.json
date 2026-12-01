@@ -1,0 +1,37 @@
+{
+  "name": "fiszki",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Fiszki — aplikacja do nauki z fiszek (React + Express + Turso)",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.js",
+    "build": "vite build",
+    "start": "node server/index.js",
+    "test": "node --test tests/leitner.test.js tests/blob-store.test.js tests/speech.test.js tests/study-calendar.test.js tests/calendar-time.test.js tests/study-settings.test.js tests/statistics.test.js tests/card-import.test.js"
+  },
+  "dependencies": {
+    "@fontsource-variable/figtree": "^5.3.0",
+    "@fontsource-variable/fraunces": "^5.3.0",
+    "@libsql/client": "^0.18.0",
+    "@netlify/blobs": "^11.1.9",
+    "@netlify/identity": "^2.0.1",
+    "@netlify/server": "^0.1.6",
+    "compression": "^1.8.2",
+    "express": "^5.3.0",
+    "lucide-react": "^1.72.0",
+    "multer": "^2.5.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router": "^7.18.5"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@vitejs/plugin-react": "^6.3.0",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.3.8"
+  }
+}
