@@ -1,6 +1,15 @@
 // Fixed rating-to-interval scheduling and review-queue helpers (legacy filename retained).
 
-import { DEFAULT_INTERVALS, isValidStudyIntervals } from '../shared/study-settings.js';
+import {
+  DEFAULT_INTERVALS,
+  intervalInputForMinutes,
+  isValidStudyIntervals,
+} from '../shared/study-settings.js';
+import {
+  startOfLocalDay,
+  startOfLocalHour,
+  STUDY_TIME_ZONE,
+} from '../shared/calendar-time.js';
 
 const MAX_RECENT_ITEMS = 5;
 
@@ -46,7 +55,18 @@ export function intervalMinutesForRating(rating, intervals = DEFAULT_INTERVALS) 
 export function reviewTransition({ rating, now = new Date(), intervals = DEFAULT_INTERVALS }) {
   const currentDate = assertDate(now, 'Bieżący czas');
   const intervalMinutes = intervalMinutesForRating(rating, intervals);
-  const nextReviewDate = new Date(currentDate.getTime() + intervalMinutes * 60_000);
+  let nextReviewDate = new Date(currentDate.getTime() + intervalMinutes * 60_000);
+
+  if (intervalMinutes > 0) {
+    const { unit } = intervalInputForMinutes(intervalMinutes);
+    if (unit === 'years' || unit === 'days') {
+      nextReviewDate = startOfLocalDay(nextReviewDate, STUDY_TIME_ZONE);
+    } else if (unit === 'hours') {
+      nextReviewDate = startOfLocalHour(nextReviewDate, STUDY_TIME_ZONE);
+    } else {
+      nextReviewDate.setUTCSeconds(0, 0);
+    }
+  }
 
   return {
     rating,

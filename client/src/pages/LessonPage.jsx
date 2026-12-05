@@ -5,6 +5,7 @@ import { ThemeToggle } from '../components/ThemeToggle.jsx';
 import StudyCalendar from '../components/StudyCalendar.jsx';
 import { Button, ButtonLink, IconLink, Skeleton, StatePanel } from '../components/ui.jsx';
 import { api } from '../lib/api.js';
+import { STUDY_TIME_ZONE } from '../../../shared/calendar-time.js';
 import { useDocumentTitle, useFetch } from '../lib/hooks.js';
 import { detectDeckLanguages } from '../lib/lang.js';
 import { cx } from '../lib/utils.js';
@@ -358,7 +359,7 @@ function LessonSession({ decks, initialCards, intervals, returnTo, returnLabel, 
             <p className="mt-4 text-sm text-muted">
               Najbliższa powtórka:{' '}
               <strong className="font-semibold text-ink">
-                {nextReviewAt ? new Date(nextReviewAt).toLocaleDateString('pl-PL', { dateStyle: 'medium', timeZone: 'UTC' }) : 'brak zaplanowanych'}
+                {nextReviewAt ? new Date(nextReviewAt).toLocaleDateString('pl-PL', { dateStyle: 'medium', timeZone: STUDY_TIME_ZONE }) : 'brak zaplanowanych'}
               </strong>
             </p>
           </section>

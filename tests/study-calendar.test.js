@@ -7,11 +7,11 @@ const now = new Date('2026-11-27T18:55:00.000Z');
 test('calendar month range is valid, exclusive at the end, and defaults to the current month', () => {
   assert.deepEqual(calendarMonthRange(undefined, now), {
     month: '2026-11',
-    start: '2026-11-01T00:00:00.000Z',
-    end: '2026-12-01T00:00:00.000Z',
+    start: '2026-10-31T23:00:00.000Z',
+    end: '2026-11-30T23:00:00.000Z',
     today: '2026-11-27',
   });
-  assert.equal(calendarMonthRange('2024-02', now).end, '2024-03-01T00:00:00.000Z');
+  assert.equal(calendarMonthRange('2024-02', now).end, '2024-02-29T23:00:00.000Z');
   assert.throws(() => calendarMonthRange('2026-13', now), TypeError);
   assert.throws(() => calendarMonthRange('2026-1', now), TypeError);
 });

@@ -1,5 +1,10 @@
 import { dueReviewsForCard } from './leitner.js';
-import { sortCalendarEntries } from '../shared/calendar-time.js';
+import {
+  dateKeyInTimeZone,
+  sortCalendarEntries,
+  startOfLocalDay,
+  STUDY_TIME_ZONE,
+} from '../shared/calendar-time.js';
 
 function assertDate(value, label) {
   const date = value instanceof Date ? value : new Date(value);
@@ -9,18 +14,20 @@ function assertDate(value, label) {
 
 export function calendarMonthRange(month, now = new Date()) {
   const currentDate = assertDate(now, 'Bieżący czas');
-  const today = currentDate.toISOString().slice(0, 10);
+  const today = dateKeyInTimeZone(currentDate, STUDY_TIME_ZONE);
   const selectedMonth = month ?? today.slice(0, 7);
   if (typeof selectedMonth !== 'string' || !/^\d{4}-\d{2}$/.test(selectedMonth)) {
     throw new TypeError('Miesiąc musi mieć format RRRR-MM.');
   }
 
-  const start = new Date(`${selectedMonth}-01T00:00:00.000Z`);
-  if (!Number.isFinite(start.getTime()) || start.toISOString().slice(0, 7) !== selectedMonth) {
+  const monthDate = new Date(`${selectedMonth}-01T12:00:00.000Z`);
+  if (!Number.isFinite(monthDate.getTime()) || monthDate.toISOString().slice(0, 7) !== selectedMonth) {
     throw new TypeError('Wybrany miesiąc jest nieprawidłowy.');
   }
-  const end = new Date(start);
-  end.setUTCMonth(end.getUTCMonth() + 1);
+  const nextMonthDate = new Date(monthDate);
+  nextMonthDate.setUTCMonth(nextMonthDate.getUTCMonth() + 1);
+  const start = startOfLocalDay(monthDate, STUDY_TIME_ZONE);
+  const end = startOfLocalDay(nextMonthDate, STUDY_TIME_ZONE);
 
   return {
     month: selectedMonth,
@@ -34,6 +41,10 @@ export function summarizeStudyCalendar(entries, { month, now = new Date() } = {}
   const currentDate = assertDate(now, 'Bieżący czas');
   const range = calendarMonthRange(month, currentDate);
   const currentMonth = range.today.slice(0, 7);
+  const monthStartKey = `${range.month}-01`;
+  const nextMonthDate = new Date(`${range.month}-01T12:00:00.000Z`);
+  nextMonthDate.setUTCMonth(nextMonthDate.getUTCMonth() + 1);
+  const monthEndKey = nextMonthDate.toISOString().slice(0, 10);
   const lessonsByDate = new Map();
   const entriesByDate = new Map();
 
@@ -52,10 +63,10 @@ export function summarizeStudyCalendar(entries, { month, now = new Date() } = {}
       date = range.today;
     } else {
       const dueDate = assertDate(nextReviewAt, 'Termin powtórki');
-      date = dueDate.toISOString().slice(0, 10);
+      date = dateKeyInTimeZone(dueDate, STUDY_TIME_ZONE);
     }
 
-    if (date < range.start.slice(0, 10) || date >= range.end.slice(0, 10)) continue;
+    if (date < monthStartKey || date >= monthEndKey) continue;
 
     let lessons = lessonsByDate.get(date);
     if (!lessons) {

@@ -6,6 +6,7 @@ import {
   normalizeTimeZone,
 } from '../server/statistics.js';
 import { reviewTransition } from '../server/leitner.js';
+import { STUDY_TIME_ZONE } from '../shared/calendar-time.js';
 
 const now = new Date('2026-11-27T12:00:00.000Z');
 
@@ -141,7 +142,7 @@ test('days without lessons freeze the streak automatically without increasing it
     cardRows,
     reviewEvents,
     now: new Date('2026-11-27T12:00:00.000Z'),
-    timeZone: 'UTC',
+    timeZone: STUDY_TIME_ZONE,
   });
   assert.deepEqual(frozen.streak, { current: 1, longest: 1, frozenToday: true });
 
@@ -150,7 +151,7 @@ test('days without lessons freeze the streak automatically without increasing it
     cardRows,
     reviewEvents,
     now: new Date('2026-12-01T12:00:00.000Z'),
-    timeZone: 'UTC',
+    timeZone: STUDY_TIME_ZONE,
   });
   assert.deepEqual(dueToday.streak, { current: 1, longest: 1, frozenToday: false });
 
@@ -159,7 +160,7 @@ test('days without lessons freeze the streak automatically without increasing it
     cardRows,
     reviewEvents,
     now: new Date('2026-12-02T12:00:00.000Z'),
-    timeZone: 'UTC',
+    timeZone: STUDY_TIME_ZONE,
   });
   assert.equal(missedLesson.streak.current, 0);
 });

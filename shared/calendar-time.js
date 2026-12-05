@@ -1,4 +1,5 @@
 export const OVERDUE_AFTER_MINUTES = 60;
+export const STUDY_TIME_ZONE = 'Europe/Warsaw';
 
 const formatterCache = new Map();
 
@@ -34,10 +35,57 @@ function formattersFor(timeZone) {
   return formatterCache.get(timeZone);
 }
 
-function localDateKey(date, formatter) {
+function partsFor(date, formatter) {
   const parts = formatter.formatToParts(date);
-  const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+  return Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+}
+
+function formattedDateKey(date, formatter) {
+  const values = partsFor(date, formatter);
   return `${values.year}-${values.month}-${values.day}`;
+}
+
+export function dateKeyInTimeZone(value, timeZone) {
+  const date = assertDate(value, 'Data');
+  return formattedDateKey(date, formattersFor(timeZone).dateKey);
+}
+
+export function startOfLocalDay(value, timeZone) {
+  const date = assertDate(value, 'Data');
+  const formatters = formattersFor(timeZone);
+  const dateKey = formattedDateKey(date, formatters.dateKey);
+  const [year, month, day] = dateKey.split('-').map(Number);
+  const targetLocalTime = Date.UTC(year, month - 1, day);
+  let timestamp = targetLocalTime;
+
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const candidate = new Date(timestamp);
+    const localDate = partsFor(candidate, formatters.dateKey);
+    const localTime = partsFor(candidate, formatters.time);
+    const localTimestamp = Date.UTC(
+      Number(localDate.year),
+      Number(localDate.month) - 1,
+      Number(localDate.day),
+      Number(localTime.hour),
+      Number(localTime.minute),
+    );
+    const adjustedTimestamp = targetLocalTime - (localTimestamp - timestamp);
+    if (adjustedTimestamp === timestamp) return candidate;
+    timestamp = adjustedTimestamp;
+  }
+
+  throw new RangeError('Nie można wyznaczyć początku dnia w podanej strefie czasowej.');
+}
+
+export function startOfLocalHour(value, timeZone) {
+  const date = assertDate(value, 'Data');
+  const { minute } = partsFor(date, formattersFor(timeZone).time);
+  return new Date(
+    date.getTime()
+      - Number(minute) * 60_000
+      - date.getUTCSeconds() * 1_000
+      - date.getUTCMilliseconds(),
+  );
 }
 
 export function formatLateness(dueAt, now = new Date()) {
@@ -55,7 +103,7 @@ export function calendarEntryPresentation(entry, {
 } = {}) {
   const currentDate = assertDate(now, 'Bieżący czas');
   const formatters = formattersFor(timeZone);
-  const todayKey = localDateKey(currentDate, formatters.dateKey);
+  const todayKey = formattedDateKey(currentDate, formatters.dateKey);
 
   if (entry.nextReviewAt === null || entry.nextReviewAt === undefined) {
     return { status: 'new', time: null, date: null, lateness: null };
@@ -68,7 +116,7 @@ export function calendarEntryPresentation(entry, {
     : minutesUntilOrLate >= OVERDUE_AFTER_MINUTES
       ? 'overdue'
       : 'due';
-  const dueDateKey = localDateKey(dueDate, formatters.dateKey);
+  const dueDateKey = formattedDateKey(dueDate, formatters.dateKey);
 
   return {
     status,

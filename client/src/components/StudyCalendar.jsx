@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight, Clock } from 'lucide-react';
 import { Button } from './ui.jsx';
 import { cx } from '../lib/utils.js';
-import { calendarLessonTimes } from '../../../shared/calendar-time.js';
+import { calendarLessonTimes, STUDY_TIME_ZONE } from '../../../shared/calendar-time.js';
 
 const WEEKDAYS = ['Pon', 'Wt', 'Śr', 'Czw', 'Pt', 'Sob', 'Niedz'];
 
@@ -56,7 +56,7 @@ export default function StudyCalendar({
   onStartAllLessons,
 }) {
   const [now, setNow] = useState(() => new Date());
-  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Warsaw';
+  const timeZone = STUDY_TIME_ZONE;
 
   useEffect(() => {
     const refreshNow = () => {

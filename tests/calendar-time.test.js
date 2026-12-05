@@ -3,12 +3,34 @@ import { test } from 'node:test';
 import {
   calendarEntryPresentation,
   calendarLessonTimes,
+  dateKeyInTimeZone,
   formatLateness,
   OVERDUE_AFTER_MINUTES,
+  startOfLocalDay,
+  startOfLocalHour,
   sortCalendarEntries,
 } from '../shared/calendar-time.js';
 
 const timeZone = 'Europe/Warsaw';
+
+test('local time boundaries use the configured time zone across daylight-saving changes', () => {
+  assert.equal(
+    dateKeyInTimeZone('2026-12-03T00:00:00.000Z', timeZone),
+    '2026-12-03',
+  );
+  assert.equal(
+    startOfLocalDay('2026-12-03T14:48:00.000Z', timeZone).toISOString(),
+    '2026-12-02T23:00:00.000Z',
+  );
+  assert.equal(
+    startOfLocalDay('2026-03-29T12:00:00.000Z', timeZone).toISOString(),
+    '2026-03-28T23:00:00.000Z',
+  );
+  assert.equal(
+    startOfLocalHour('2026-12-02T15:36:42.123Z', timeZone).toISOString(),
+    '2026-12-02T15:00:00.000Z',
+  );
+});
 
 test('calendar entries classify future, due, threshold, and new reviews', () => {
   const now = new Date('2026-11-28T12:00:00.000Z');

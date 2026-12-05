@@ -1,21 +1,33 @@
-// Tryb deweloperski: uruchamia jednocześnie serwer API (z automatycznym restartem po zmianie plików)
-// oraz serwer Vite z odświeżaniem frontendu na żywo. Aplikacja jest dostępna pod adresem http://localhost:5173.
+// Usługi backendu i Vite uruchamiane przez Netlify Dev; przeglądarka korzysta bezpośrednio z Vite.
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const apiPort = process.env.API_PORT || '3000';
 
 const processes = [
-  { name: 'api ', args: ['--watch-path=server', path.join('server', 'index.js')] },
-  { name: 'vite', args: [path.join('node_modules', 'vite', 'bin', 'vite.js')] },
+  {
+    name: 'api ',
+    args: ['--watch-path=server', path.join('server', 'index.js')],
+    env: { PORT: apiPort },
+  },
+  {
+    name: 'vite',
+    args: [path.join('node_modules', 'vite', 'bin', 'vite.js')],
+    env: { API_PORT: apiPort },
+  },
 ];
 
 let stopping = false;
 
-const children = processes.map(({ name, args }) => {
+const children = processes.map(({ name, args, env }) => {
   // FISZKI_DEV informuje serwer API, że frontend serwuje Vite (zmienia tylko komunikat startowy).
-  const child = spawn(process.execPath, args, { cwd: root, stdio: 'inherit', env: { ...process.env, FISZKI_DEV: '1' } });
+  const child = spawn(process.execPath, args, {
+    cwd: root,
+    stdio: 'inherit',
+    env: { ...process.env, ...env, FISZKI_DEV: '1' },
+  });
   child.on('exit', (code) => {
     if (stopping) return;
     console.error(`[${name}] proces zakończył się (kod ${code ?? 'brak'}) — zatrzymuję pozostałe.`);

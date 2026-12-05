@@ -17,9 +17,9 @@ import {
   shuffleReviewQueue,
   unlockedRatingAfterChoice,
 } from '../server/leitner.js';
+import { startOfLocalDay, STUDY_TIME_ZONE } from '../shared/calendar-time.js';
 
 const now = new Date('2026-01-01T12:00:00.000Z');
-const atMinutes = (minutes) => new Date(now.getTime() + minutes * 60_000).toISOString();
 const atDay = (days) => {
   const date = new Date(now);
   date.setUTCHours(0, 0, 0, 0);
@@ -36,7 +36,13 @@ test('fixed rating intervals map ratings 1–6 to the default minutes', () => {
   );
   assert.deepEqual(
     DEFAULT_INTERVALS.map((_, index) => reviewTransition({ rating: index + 1, now }).nextReviewAt),
-    DEFAULT_INTERVALS.map(atMinutes),
+    [
+      now.toISOString(),
+      ...DEFAULT_INTERVALS.slice(1).map((minutes) => {
+        const date = new Date(now.getTime() + minutes * 60_000);
+        return startOfLocalDay(date, STUDY_TIME_ZONE).toISOString();
+      }),
+    ],
   );
 });
 
@@ -51,10 +57,10 @@ test('interval overrides require whole minutes from one minute to one year', () 
   assert.throws(() => intervalMinutesForRating(6, [0, 1, 2, 7, 14, 525601]), TypeError);
 });
 
-test('review intervals add the configured number of minutes to the review time', () => {
+test('review intervals align to the inferred minute, hour, or day boundary', () => {
   assert.equal(
     reviewTransition({ rating: 2, now: '2026-11-27T18:51:00+01:00' }).nextReviewAt,
-    '2026-11-28T17:51:00.000Z',
+    '2026-11-27T23:00:00.000Z',
   );
   assert.equal(
     reviewTransition({ rating: 1, now: '2026-11-27T18:51:00+01:00' }).nextReviewAt,
@@ -63,10 +69,26 @@ test('review intervals add the configured number of minutes to the review time',
   assert.equal(
     reviewTransition({
       rating: 2,
-      now: '2026-11-27T18:51:00+01:00',
-      intervals: [0, 1, 2, 7, 14, 30],
+      now: '2026-12-02T08:36:42.123+01:00',
+      intervals: [0, 480, 960, 10080, 20160, 43200],
     }).nextReviewAt,
-    '2026-11-27T17:52:00.000Z',
+    '2026-12-02T15:00:00.000Z',
+  );
+  assert.equal(
+    reviewTransition({
+      rating: 2,
+      now: '2026-12-02T08:36:42.123Z',
+      intervals: [0, 7, 14, 21, 28, 35],
+    }).nextReviewAt,
+    '2026-12-02T08:43:00.000Z',
+  );
+  assert.equal(
+    reviewTransition({
+      rating: 2,
+      now: '2026-12-02T18:48:00.000+01:00',
+      intervals: [0, 525600, 525599, 525598, 525597, 525596],
+    }).nextReviewAt,
+    '2027-12-01T23:00:00.000Z',
   );
 });
 

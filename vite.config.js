@@ -6,7 +6,17 @@ import { defineConfig, loadEnv } from 'vite';
 export default defineConfig(({ mode }) => {
   // Port serwera API bierzemy z tego samego pliku .env, z którego korzysta backend.
   const env = { ...loadEnv(mode, process.cwd(), ''), ...process.env };
-  const apiPort = env.PORT || 3000;
+  const apiPort = env.API_PORT || env.PORT || 3000;
+  const identityTarget = env.IDENTITY_URL ? new URL(env.IDENTITY_URL).origin : undefined;
+  const proxy = {
+    '/api': `http://localhost:${apiPort}`,
+  };
+  if (identityTarget) {
+    proxy['/.netlify/identity'] = {
+      target: identityTarget,
+      changeOrigin: true,
+    };
+  }
 
   return {
     root: 'client',
@@ -18,9 +28,7 @@ export default defineConfig(({ mode }) => {
     server: {
       port: 5173,
       // W trybie deweloperskim żądania do API są przekazywane do serwera Express.
-      proxy: {
-        '/api': `http://localhost:${apiPort}`,
-      },
+      proxy,
     },
   };
 });

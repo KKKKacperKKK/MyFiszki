@@ -46,7 +46,7 @@ Ustaw lokalnie zmienne `TURSO_DATABASE_URL` i `TURSO_AUTH_TOKEN` (np. w ignorowa
 npm run dev
 ```
 
-Frontend: <http://localhost:5173>, API: <http://localhost:3000/api/health>. Lokalne pliki Blobs (obrazki i sekret JWT) są w ignorowanym katalogu `.local-data/`.
+Frontend: <http://localhost:5173>, API: <http://localhost:3000/api/health>. Tryb developerski korzysta z Netlify Dev, a endpoint Identity jest przekazywany do połączonej witryny Netlify. Jeśli repozytorium nie jest jeszcze połączone z witryną Netlify, najpierw uruchom `netlify login` i `netlify link`. Lokalne pliki Blobs (obrazki i sekret JWT) są w ignorowanym katalogu `.local-data/`.
 
 Zatrzymanie aplikacji: `Ctrl+C`.
 
@@ -85,7 +85,7 @@ Tymczasowy endpoint `GET /api/health/database-counts` zwraca liczniki tabel `use
 npm run dev
 ```
 
-W trybie developerskim `npm run dev` uruchamia API i Vite; wymagane są skonfigurowane zmienne połączenia z Turso.
+`npm run dev` uruchamia Netlify Dev, a przez niego API i Vite. Otwórz <http://localhost:5173> (port Vite); wymagane są skonfigurowane zmienne połączenia z Turso oraz połączenie repozytorium z witryną Netlify dla Identity. Adres Identity dla kontekstu `dev` znajduje się w `netlify.toml` i powinien odpowiadać głównemu adresowi powiązanej witryny.
 
 ## Testy
 

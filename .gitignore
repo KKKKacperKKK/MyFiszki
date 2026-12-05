@@ -2,6 +2,7 @@
 .env.*
 !.env.example
 .local-data/
+node_modules/
 
 # Local Netlify folder
 .netlify

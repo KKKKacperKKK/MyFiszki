@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import { createApp } from '../server/app.js';
 import { loadConfig } from '../server/config.js';
+import { dateKeyInTimeZone, STUDY_TIME_ZONE } from '../shared/calendar-time.js';
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) throw new Error('DATABASE_URL must point to a disposable local test database.');
@@ -165,17 +166,19 @@ test('lesson API keeps review direction separate from a reversed question direct
     token,
     json: { rating: 4, review_direction: 'pl_en' },
   });
-  const afterRating = Date.now();
   assert.equal(rated.status, 200, JSON.stringify(rated.body));
   assert.equal(rated.body.reviewDirection, 'pl_en');
   assert.equal(rated.body.rating, 4);
   assert.equal(rated.body.unlockedRating, 6);
   const nextReviewAt = new Date(rated.body.nextReviewAt);
-  const intervalMilliseconds = 7 * 24 * 60 * 60 * 1000;
-  const earliestDueDate = new Date(beforeRating + intervalMilliseconds);
-  const latestDueDate = new Date(afterRating + intervalMilliseconds);
-  assert.ok(nextReviewAt.getTime() >= earliestDueDate.getTime());
-  assert.ok(nextReviewAt.getTime() <= latestDueDate.getTime());
+  const localReviewTime = new Intl.DateTimeFormat('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone: STUDY_TIME_ZONE,
+  }).format(nextReviewAt);
+  assert.equal(localReviewTime, '00:00');
+  assert.ok(nextReviewAt.getTime() > beforeRating);
 
   const calendarAfterRating = await request('GET', '/api/decks/calendar', { token });
   const todayAfterRating = calendarAfterRating.body.days.find((day) => day.date === calendarAfterRating.body.today);
@@ -193,9 +196,10 @@ test('lesson API keeps review direction separate from a reversed question direct
       .map((review) => review.reviewDirection),
     ['en_pl'],
   );
-  const futureMonth = nextReviewAt.toISOString().slice(0, 7);
+  const nextReviewDate = dateKeyInTimeZone(nextReviewAt, STUDY_TIME_ZONE);
+  const futureMonth = nextReviewDate.slice(0, 7);
   const futureCalendar = await request('GET', `/api/decks/calendar?month=${futureMonth}`, { token });
-  const scheduledDay = futureCalendar.body.days.find((day) => day.date === nextReviewAt.toISOString().slice(0, 10));
+  const scheduledDay = futureCalendar.body.days.find((day) => day.date === nextReviewDate);
   assert.deepEqual(scheduledDay.lessons, [{ deckId, deckName: 'Direction API test', reviewCount: 1 }]);
   assert.deepEqual(
     scheduledDay.entries,
