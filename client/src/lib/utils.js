@@ -15,6 +15,14 @@ export function plural(count, one, few, many) {
 export const cardsLabel = (count) => `${count} ${plural(count, 'fiszka', 'fiszki', 'fiszek')}`;
 export const decksLabel = (count) => `${count} ${plural(count, 'zestaw', 'zestawy', 'zestawów')}`;
 
+/** Filtrowanie fiszek po treści awersu lub rewersu, bez rozróżniania wielkości liter. */
+export function filterCards(cards, query) {
+  const searchTerm = query.trim().toLowerCase();
+  if (!searchTerm) return cards;
+
+  return cards.filter(({ front, back }) => front.toLowerCase().includes(searchTerm) || back.toLowerCase().includes(searchTerm));
+}
+
 /** Dopełnienie zdania w potwierdzeniu usunięcia zestawu: „…razem z 12 fiszkami”. */
 export function withCardsPhrase(count) {
   if (count === 0) return '';

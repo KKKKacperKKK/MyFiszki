@@ -8,12 +8,12 @@ import { DeckFormDialog } from '../components/DeckFormDialog.jsx';
 import { ConfirmDialog } from '../components/Dialog.jsx';
 import { SpeakButton } from '../components/SpeakButton.jsx';
 import { useToast } from '../components/Toast.jsx';
-import { Button, ButtonLink, IconButton, Skeleton, StatePanel } from '../components/ui.jsx';
+import { Button, ButtonLink, IconButton, Skeleton, StatePanel, TextField } from '../components/ui.jsx';
 import { api } from '../lib/api.js';
 import { useDocumentTitle, useFetch } from '../lib/hooks.js';
 import { forgetPrivateImage } from '../lib/images.js';
 import { AUTO, detectDeckLanguages, languageName, resolveSpeechLanguage } from '../lib/lang.js';
-import { cardsLabel, cx, timeAgo, withCardsPhrase } from '../lib/utils.js';
+import { cardsLabel, cx, filterCards, timeAgo, withCardsPhrase } from '../lib/utils.js';
 
 function shorten(text, max = 90) {
   const chars = [...text.replace(/\s+/g, ' ').trim()];
@@ -109,9 +109,11 @@ export default function DeckPage() {
   const toast = useToast();
   const { status, data, error, reload, setData } = useFetch(`/decks/${deckId}`);
   const [dialog, setDialog] = useState(null);
+  const [searchTerm, setSearchTerm] = useState('');
 
   const deck = data?.deck;
   const cards = data?.cards;
+  const filteredCards = useMemo(() => filterCards(cards ?? [], searchTerm), [cards, searchTerm]);
   useDocumentTitle(deck?.name ?? 'Zestaw');
 
   // Języki obu stron zestawu rozpoznajemy na podstawie wszystkich fiszek naraz.
@@ -280,20 +282,38 @@ export default function DeckPage() {
             Każda fiszka ma awers (pytanie lub pojęcie), rewers (odpowiedź lub definicję) i opcjonalny obrazek.
           </StatePanel>
         ) : (
-          <ol className="grid gap-3">
-            {cards.map((card, index) => (
-              <CardRow
-                key={card.id}
-                card={card}
-                number={index + 1}
-                reserveImageSpace={hasImages}
-                frontLang={resolveSpeechLanguage(card.front, deck.frontLang, detected.front)}
-                backLang={resolveSpeechLanguage(card.back, deck.backLang, detected.back)}
-                onEdit={() => setDialog({ type: 'edit-card', card })}
-                onDelete={() => setDialog({ type: 'delete-card', card })}
+          <>
+            <div className="mb-5 max-w-xl">
+              <TextField
+                label="Szukaj fiszek"
+                type="search"
+                value={searchTerm}
+                onChange={(event) => setSearchTerm(event.target.value)}
+                placeholder="Wpisz fragment tekstu z awersu lub rewersu"
+                autoComplete="off"
               />
-            ))}
-          </ol>
+            </div>
+            {filteredCards.length === 0 ? (
+              <StatePanel icon={SearchX} title="Nie znaleziono fiszek" className="rounded-3xl border border-dashed border-line-strong">
+                Brak fiszek zawierających „{searchTerm.trim()}” na awersie ani rewersie.
+              </StatePanel>
+            ) : (
+              <ol className="grid gap-3">
+                {filteredCards.map((card, index) => (
+                  <CardRow
+                    key={card.id}
+                    card={card}
+                    number={index + 1}
+                    reserveImageSpace={hasImages}
+                    frontLang={resolveSpeechLanguage(card.front, deck.frontLang, detected.front)}
+                    backLang={resolveSpeechLanguage(card.back, deck.backLang, detected.back)}
+                    onEdit={() => setDialog({ type: 'edit-card', card })}
+                    onDelete={() => setDialog({ type: 'delete-card', card })}
+                  />
+                ))}
+              </ol>
+            )}
+          </>
         )}
       </section>
 

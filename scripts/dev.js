@@ -9,7 +9,7 @@ const apiPort = process.env.API_PORT || '3000';
 const processes = [
   {
     name: 'api ',
-    args: ['--watch-path=server', path.join('server', 'index.js')],
+    args: ['--watch', path.join('server', 'index.js')],
     env: { PORT: apiPort },
   },
   {
