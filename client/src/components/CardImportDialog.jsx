@@ -2,7 +2,6 @@ import { useRef, useState } from 'react';
 import { Clipboard, FileJson, Upload } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { cx } from '../lib/utils.js';
-import { CARD_IMPORT_LIMITS } from '../../../shared/constants.js';
 import { cardImportFileProblem, parseCardImport } from '../../../shared/card-import.js';
 import { Dialog } from './Dialog.jsx';
 import { Alert, Button, IconButton, Spinner } from './ui.jsx';
@@ -54,7 +53,8 @@ export function CardImportHelpDialog({ onClose }) {
     >
       <p className="text-sm leading-relaxed text-muted">
         Plik może zawierać listę fiszek albo obiekt z polem <code>cards</code>. Każda fiszka wymaga pól
-        <code> polish</code> i <code>english</code>. Dodatkowe pola są pomijane.
+        <code> polish</code> i <code>english</code>. Można też wczytać eksport zestawu z aplikacji, który zawiera awers, rewers
+        oraz zapisany postęp. Dodatkowe pola w zwykłym pliku są pomijane.
       </p>
       <pre className="mt-4 max-h-64 overflow-auto rounded-xl bg-subtle p-3 text-xs leading-relaxed text-ink">
         <code>{EXAMPLE_JSON}</code>
@@ -185,7 +185,7 @@ export function CardImportDialog({ deckId, existingCards, onClose, onImported })
       >
         <FileJson className="mx-auto size-7 text-accent" aria-hidden="true" />
         <p className="mt-2 font-medium">Upuść plik JSON lub wybierz go z urządzenia</p>
-        <p className="mt-1 text-sm text-muted">Maksymalnie 2 MB i {CARD_IMPORT_LIMITS.cards} fiszek.</p>
+        <p className="mt-1 text-sm text-muted">Zwykły plik do 2 MB, eksport zestawu do 25 MB.</p>
         <Button
           className="mt-3"
           variant="secondary"
@@ -241,8 +241,8 @@ export function CardImportDialog({ deckId, existingCards, onClose, onImported })
               <ol className="mt-2 max-h-64 space-y-2 overflow-y-auto">
                 {preview.cards.slice(0, 5).map(({ index, polish, english }) => (
                   <li key={index} className="grid gap-1 rounded-xl border border-line bg-surface p-3 text-sm sm:grid-cols-2 sm:gap-3">
-                    <p className="min-w-0 whitespace-pre-wrap wrap-anywhere"><span className="text-muted">PL: </span>{polish}</p>
-                    <p className="min-w-0 whitespace-pre-wrap wrap-anywhere"><span className="text-muted">EN: </span>{english}</p>
+                    <p className="min-w-0 whitespace-pre-wrap wrap-anywhere"><span className="text-muted">Awers: </span>{polish}</p>
+                    <p className="min-w-0 whitespace-pre-wrap wrap-anywhere"><span className="text-muted">Rewers: </span>{english}</p>
                   </li>
                 ))}
               </ol>

@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
-import { ArrowLeft, CircleHelp, GraduationCap, Pencil, Play, Plus, SearchX, SquareStack, Trash2, Upload, Volume2, WifiOff } from 'lucide-react';
+import { ArrowLeft, CircleHelp, Download, GraduationCap, Pencil, Play, Plus, SearchX, SquareStack, Trash2, Upload, Volume2, WifiOff } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { CardFormDialog } from '../components/CardFormDialog.jsx';
 import { CardImage } from '../components/CardImage.jsx';
 import { CardImportDialog, CardImportHelpDialog } from '../components/CardImportDialog.jsx';
+import { DataExportDialog } from '../components/DataTransferDialogs.jsx';
 import { DeckFormDialog } from '../components/DeckFormDialog.jsx';
 import { ConfirmDialog } from '../components/Dialog.jsx';
 import { SpeakButton } from '../components/SpeakButton.jsx';
@@ -99,6 +100,14 @@ function ImportCardActions({ onImport, onHelp }) {
         onClick={onHelp}
       />
     </>
+  );
+}
+
+function ExportDeckAction({ onExport }) {
+  return (
+    <Button variant="secondary" size="lg" icon={Download} onClick={onExport}>
+      Eksportuj JSON
+    </Button>
   );
 }
 
@@ -249,6 +258,7 @@ export default function DeckPage() {
             <Button size="lg" icon={Plus} onClick={() => setDialog({ type: 'add-card' })}>
               Dodaj fiszkę
             </Button>
+            <ExportDeckAction onExport={() => setDialog({ type: 'export-deck' })} />
             <ImportCardActions
               onImport={() => setDialog({ type: 'import-cards' })}
               onHelp={() => setDialog({ type: 'import-help' })}
@@ -331,6 +341,14 @@ export default function DeckPage() {
       ) : null}
 
       {dialog?.type === 'import-help' ? <CardImportHelpDialog onClose={() => setDialog(null)} /> : null}
+
+      {dialog?.type === 'export-deck' ? (
+        <DataExportDialog
+          endpoint={`/decks/${deck.id}/export`}
+          name={deck.name}
+          onClose={() => setDialog(null)}
+        />
+      ) : null}
 
       {dialog?.type === 'edit-deck' ? (
         <DeckFormDialog

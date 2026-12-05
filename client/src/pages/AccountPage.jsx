@@ -1,12 +1,14 @@
 import { useId, useState } from 'react';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Download, Upload } from 'lucide-react';
 import { Link, useNavigate } from 'react-router';
 import { Dialog } from '../components/Dialog.jsx';
+import { AccountImportDialog, DataExportDialog } from '../components/DataTransferDialogs.jsx';
 import { PasswordField } from '../components/PasswordField.jsx';
 import { useToast } from '../components/Toast.jsx';
 import { Alert, Button, TextField } from '../components/ui.jsx';
 import { identityMessage, useAuth } from '../lib/auth.jsx';
 import { useDocumentTitle } from '../lib/hooks.js';
+import { cardsLabel, decksLabel } from '../lib/utils.js';
 
 const dateFormat = new Intl.DateTimeFormat('pl-PL', { dateStyle: 'long' });
 
@@ -137,7 +139,9 @@ function DeleteAccountDialog({ onClose }) {
 export default function AccountPage() {
   useDocumentTitle('Konto');
   const { user } = useAuth();
+  const toast = useToast();
   const [deleting, setDeleting] = useState(false);
+  const [transferDialog, setTransferDialog] = useState(null);
 
   return (
     <div className="mx-auto max-w-xl">
@@ -161,6 +165,20 @@ export default function AccountPage() {
           </dl>
         </Section>
 
+        <Section title="Kopia zapasowa">
+          <p className="mt-2 text-[15px] leading-relaxed text-muted text-pretty">
+            Eksport obejmuje zestawy, fiszki, postępy, historię ocen i ustawienia nauki. Obrazki nie są eksportowane.
+          </p>
+          <div className="mt-4 flex flex-wrap gap-3">
+            <Button variant="secondary" icon={Download} onClick={() => setTransferDialog('export')}>
+              Eksportuj konto JSON
+            </Button>
+            <Button variant="secondary" icon={Upload} onClick={() => setTransferDialog('import')}>
+              Importuj kopię JSON
+            </Button>
+          </div>
+        </Section>
+
         <Section title="Zmiana hasła">
           <ChangePasswordForm />
         </Section>
@@ -175,6 +193,22 @@ export default function AccountPage() {
         </Section>
       </div>
 
+      {transferDialog === 'export' ? (
+        <DataExportDialog
+          endpoint="/data/export"
+          name="kopia-konta"
+          onClose={() => setTransferDialog(null)}
+        />
+      ) : null}
+      {transferDialog === 'import' ? (
+        <AccountImportDialog
+          onClose={() => setTransferDialog(null)}
+          onImported={({ decks, cards }) => {
+            setTransferDialog(null);
+            toast(`Dodano ${decksLabel(decks)} i ${cardsLabel(cards)}.`);
+          }}
+        />
+      ) : null}
       {deleting ? <DeleteAccountDialog onClose={() => setDeleting(false)} /> : null}
     </div>
   );

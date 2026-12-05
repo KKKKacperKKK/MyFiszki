@@ -138,7 +138,7 @@ Schemat istnieje już w Turso. Aplikacja łączy się z nim przez `@libsql/clien
 
 Usunięcie użytkownika usuwa jego zestawy, a usunięcie zestawu — jego fiszki (`ON DELETE CASCADE`); serwer kasuje przy tym pliki obrazków.
 
-Kopie zapasowe i zarządzanie danymi wykonuj w Turso. Klient bazy nie jest używany przez frontend.
+Kopie konta można eksportować i importować w **Konto → Kopia zapasowa**. Klient bazy nie jest używany przez frontend.
 
 ## API
 
@@ -156,12 +156,15 @@ Wszystkie adresy poza rejestracją, logowaniem, `/api/health` i tymczasowym `/ap
 | `POST` | `/api/decks` | nowy zestaw: `{ name, description?, frontLang?, backLang? }` |
 | `POST` | `/api/decks/sample` | przykładowy zestaw |
 | `GET` | `/api/decks/:id` | zestaw z fiszkami |
+| `GET` | `/api/decks/:id/export?includeDates=true` | eksport zestawu do JSON (`includeDates` może być `true` lub `false`) |
 | `GET` | `/api/decks/:id/lesson?limit=15` | wybór zaległych i nowych fiszek do lekcji (limit 1–50) |
 | `POST` | `/api/decks/:id/lesson/:cardId/rate` | zapis oceny kierunku (1–6) i wpisu historii w jednej transakcji |
 | `PATCH` | `/api/decks/:id` | edycja zestawu |
 | `DELETE` | `/api/decks/:id` | usunięcie zestawu z fiszkami i obrazkami |
 | `POST` | `/api/decks/:id/cards` | nowa fiszka: JSON `{ front, back, imageUrl?, imageSide? }` albo `multipart/form-data` z plikiem `image` |
 | `POST` | `/api/decks/:id/cards/import` | import fiszek JSON (`polish` → awers, `english` → rewers; opcjonalnie `?skipDuplicates=true`) |
+| `GET` | `/api/data/export?includeDates=true` | eksport zestawów, fiszek, postępów i ustawień nauki (`includeDates` może być `true` lub `false`) |
+| `POST` | `/api/data/import` | import kopii konta, eksportu zestawu lub legacy pliku fiszek |
 | `PATCH` | `/api/cards/:id` | edycja fiszki (`removeImage: true` usuwa obrazek) |
 | `DELETE` | `/api/cards/:id` | usunięcie fiszki |
 | `GET` | `/api/cards/:id/image` | obrazek wgrany do fiszki |
@@ -172,7 +175,9 @@ Błędy mają postać `{ "error": { "code", "message", "fields"? } }`.
 
 ### Import fiszek z JSON
 
-W widoku istniejącego zestawu wybierz **Importuj z JSON**. Plik może być listą fiszek albo obiektem z listą `cards`; każda fiszka wymaga tekstowych pól `polish` i `english`. Nieznane pola są ignorowane. Import obsługuje pliki do 2 MB i do 5000 fiszek, a każda strona może mieć do 2000 znaków. Fiszki są przycinane z białych znaków i normalizowane do Unicode NFC. Duplikaty w pliku i w zestawie trzeba jawnie pominąć lub anulować.
+W widoku istniejącego zestawu wybierz **Importuj z JSON**. Dotychczasowy format listy lub obiektu `cards` z polami `polish` i `english` pozostaje obsługiwany (do 2 MB). Obsługiwany jest też eksport zestawu z aplikacji (do 25 MB), który może odtworzyć postępy i historię ocen. Jeżeli w eksporcie pominięto daty, zachowane zostaną oceny postępów, powtórki będą od razu do wykonania, a historia ocen nie zostanie odtworzona. Duplikaty w pliku i zestawie trzeba jawnie pominąć lub anulować.
+
+W **Konto → Kopia zapasowa** można eksportować wszystkie zestawy i importować pełną kopię, eksport pojedynczego zestawu albo legacy plik fiszek (wtedy powstanie zestaw „Import z JSON”). Import dodaje zestawy jako nowe, nie usuwa istniejących danych i zachowuje bieżące ustawienia nauki. Obrazki fiszek nie są eksportowane.
 
 ```json
 {

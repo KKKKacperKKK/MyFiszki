@@ -14,12 +14,13 @@ import {
 } from '../leitner.js';
 import { calendarMonthRange, summarizeStudyCalendar } from '../study-calendar.js';
 import { studyIntervalsForUser } from '../study-settings.js';
-import { CARD_IMPORT_LIMITS } from '../../shared/constants.js';
+import { ACCOUNT_IMPORT_LIMITS, CARD_IMPORT_LIMITS } from '../../shared/constants.js';
 import { parseCardImport } from '../../shared/card-import.js';
+import { createDeckBackup } from '../../shared/data-transfer.js';
+import { insertBackupCards, parseIncludeDates } from '../data-transfer.js';
 
 const MAX_DECKS_PER_USER = 500;
 export const MAX_CARDS_PER_DECK = 2000;
-const CARD_IMPORT_BATCH_SIZE = 500;
 
 const DECK_WITH_COUNT = `
   SELECT d.*, (SELECT COUNT(*) FROM cards c WHERE c.deck_id = d.id) AS card_count
@@ -44,6 +45,32 @@ export function deckRoutes({ db, auth, uploads }) {
       throw new HttpError(409, 'limit_reached', `Osiągnięto limit ${MAX_DECKS_PER_USER} zestawów na koncie.`);
     }
   }
+
+  router.get('/:deckId/export', async (req, res) => {
+    const deck = await findDeck(req);
+    const cards = await db.all('SELECT * FROM cards WHERE deck_id = ? ORDER BY position, id', deck.id);
+    const progressRows = await db.all(
+      `SELECT lp.card_id, lp.direction, lp.rating, lp.unlocked_rating, lp.next_review_at
+         FROM learning_progress lp
+         JOIN cards c ON c.id = lp.card_id
+        WHERE lp.user_id = ? AND c.deck_id = ?`,
+      req.user.id,
+      deck.id,
+    );
+    const reviewRows = await db.all(
+      `SELECT rl.card_id, rl.direction, rl.rating, rl.reviewed_at
+         FROM review_log rl
+         JOIN cards c ON c.id = rl.card_id
+        WHERE rl.user_id = ? AND c.deck_id = ?
+        ORDER BY rl.reviewed_at, rl.card_id`,
+      req.user.id,
+      deck.id,
+    );
+
+    res.json(createDeckBackup(deck, cards, progressRows, reviewRows, {
+      includeDates: parseIncludeDates(req.query.includeDates),
+    }));
+  });
 
   async function insertDeck(client, userId, deck, now) {
     const row = await client.get(
@@ -438,7 +465,7 @@ export function deckRoutes({ db, auth, uploads }) {
 
   router.post(
     '/:deckId/cards/import',
-    express.text({ type: 'text/plain', limit: `${CARD_IMPORT_LIMITS.fileSizeBytes}b` }),
+    express.text({ type: 'text/plain', limit: `${ACCOUNT_IMPORT_LIMITS.fileSizeBytes}b` }),
     async (req, res) => {
       const deck = await findDeck(req);
       const source = req.body;
@@ -492,28 +519,15 @@ export function deckRoutes({ db, auth, uploads }) {
           return { added: 0, skipped: duplicateIndexes.size };
         }
 
-        const firstPosition = existingCards.reduce((max, card) => Math.max(max, card.position), -1) + 1;
         const now = new Date().toISOString();
-        let added = 0;
-        for (let offset = 0; offset < cardsToAdd.length; offset += CARD_IMPORT_BATCH_SIZE) {
-          const batch = cardsToAdd.slice(offset, offset + CARD_IMPORT_BATCH_SIZE);
-          const values = batch.map(() => '(?, ?, ?, NULL, NULL, ?, ?, ?, ?)').join(', ');
-          const args = batch.flatMap((card, index) => [
-            deck.id,
-            card.front,
-            card.back,
-            'both',
-            firstPosition + offset + index,
-            now,
-            now,
-          ]);
-          const inserted = await tx.run(
-            `INSERT INTO cards (deck_id, front, back, image_file, image_url, image_side, position, created_at, updated_at)
-             VALUES ${values}`,
-            ...args,
-          );
-          added += inserted.changes;
-        }
+        const firstPosition = existingCards.reduce((max, card) => Math.max(max, card.position), -1) + 1;
+        const added = await insertBackupCards(tx, {
+          userId: req.user.id,
+          deckId: deck.id,
+          cards: cardsToAdd,
+          firstPosition,
+          now,
+        });
         await tx.run('UPDATE decks SET updated_at = ? WHERE id = ?', now, deck.id);
         return { added, skipped: duplicateIndexes.size };
       });

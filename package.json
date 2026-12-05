@@ -12,7 +12,7 @@
     "dev:services": "node scripts/dev.js",
     "build": "vite build",
     "start": "node server/index.js",
-    "test": "node --test tests/leitner.test.js tests/blob-store.test.js tests/speech.test.js tests/study-calendar.test.js tests/calendar-time.test.js tests/study-settings.test.js tests/statistics.test.js tests/card-import.test.js tests/card-search.test.js"
+    "test": "node --test tests/leitner.test.js tests/blob-store.test.js tests/speech.test.js tests/study-calendar.test.js tests/calendar-time.test.js tests/study-settings.test.js tests/statistics.test.js tests/card-import.test.js tests/card-search.test.js tests/data-transfer.test.js"
   },
   "dependencies": {
     "@fontsource-variable/figtree": "^5.3.0",

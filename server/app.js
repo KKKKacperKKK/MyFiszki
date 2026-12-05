@@ -8,6 +8,7 @@ import { openDatabase } from './db.js';
 import { HttpError } from './errors.js';
 import { authRoutes } from './routes/auth.js';
 import { cardRoutes } from './routes/cards.js';
+import { dataRoutes } from './routes/data.js';
 import { deckRoutes } from './routes/decks.js';
 import { statisticsRoutes } from './routes/statistics.js';
 import { studySettingsRoutes } from './routes/study-settings.js';
@@ -115,6 +116,7 @@ export async function createApp(config) {
     });
   });
   api.use('/auth', authRoutes(services));
+  api.use('/data', dataRoutes(services));
   api.use('/decks', deckRoutes(services));
   api.use('/stats', statisticsRoutes(services));
   api.use('/study', studySettingsRoutes(services));
