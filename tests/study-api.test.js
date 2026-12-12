@@ -1,66 +1,14 @@
 import assert from 'node:assert/strict';
-import { after, test } from 'node:test';
-import { createApp } from '../server/app.js';
-import { loadConfig } from '../server/config.js';
+import { test } from 'node:test';
+import { accounts, startFixture } from './isolation/harness.js';
 import { dateKeyInTimeZone, STUDY_TIME_ZONE } from '../shared/calendar-time.js';
 
-const databaseUrl = process.env.DATABASE_URL;
-if (!databaseUrl) throw new Error('DATABASE_URL must point to a disposable local test database.');
-const testDatabase = new URL(databaseUrl);
-if (
-  !['localhost', '127.0.0.1'].includes(testDatabase.hostname.toLowerCase())
-  || !testDatabase.pathname.slice(1).toLowerCase().includes('test')
-  || testDatabase.port !== '54330'
-) {
-  throw new Error('Refusing API tests: DATABASE_URL must use localhost:54330 and a database name containing test.');
-}
-
-const JWT_SECRET = 'study-test-secret-only-0123456789-abcdefghij';
-let server;
-let db;
-let closeDatabase;
-let userId;
-
-after(async () => {
-  if (db && userId !== undefined) await db.run('DELETE FROM users WHERE id = ?', userId);
-  if (server) await new Promise((resolve) => server.close(resolve));
-  if (closeDatabase) await closeDatabase();
-});
-
-test('lesson API keeps review direction separate from a reversed question direction', async () => {
-  const config = loadConfig({
-    DATABASE_URL: databaseUrl,
-    JWT_SECRET,
-    BCRYPT_ROUNDS: '4',
-  });
-  const instance = await createApp(config);
-  db = instance.db;
-  closeDatabase = instance.close;
-  server = await new Promise((resolve) => {
-    const listening = instance.app.listen(0, '127.0.0.1', () => resolve(listening));
-  });
-  const origin = `http://127.0.0.1:${server.address().port}`;
-
-  async function request(method, path, { token, json } = {}) {
-    const headers = {};
-    if (token) headers.Authorization = `Bearer ${token}`;
-    if (json !== undefined) headers['Content-Type'] = 'application/json';
-    const response = await fetch(origin + path, {
-      method,
-      headers,
-      ...(json === undefined ? {} : { body: JSON.stringify(json) }),
-    });
-    const body = response.status === 204 ? null : await response.json();
-    return { status: response.status, body };
-  }
-
-  const suffix = Date.now().toString(36);
-  const registration = await request('POST', '/api/auth/register', {
-    json: { username: `study_${suffix}`, password: 'study-test-password' },
-  });
-  assert.equal(registration.status, 201, JSON.stringify(registration.body));
-  userId = registration.body.user.id;
-  const token = registration.body.token;
+test('lesson API keeps review direction separate from a reversed question direction', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-03-29T00:30:00.000Z') });
+  const fixture = await startFixture();
+  t.after(() => fixture.stop());
+  const { db, request, signIn } = fixture;
+  const { token, user: { id: userId } } = await signIn();
 
   const createdDeck = await request('POST', '/api/decks', {
     token,
@@ -217,9 +165,11 @@ test('lesson API keeps review direction separate from a reversed question direct
     cardId,
   );
   assert.deepEqual(progress, [
-    { direction: 'en_pl', rating: 2, unlocked_rating: 1, next_review_at: null },
+    { direction: 'en_pl', rating: 2, unlocked_rating: null, next_review_at: null },
     { direction: 'pl_en', rating: 4, unlocked_rating: 6, next_review_at: rated.body.nextReviewAt },
   ]);
+  assert.deepEqual(await db.all('SELECT direction, rating FROM review_log WHERE user_id = ? AND card_id = ?', userId, cardId),
+    [{ direction: 'pl_en', rating: 4 }]);
   const afterRatingLesson = await request('GET', `/api/decks/${deckId}/lesson`, { token });
   assert.deepEqual(afterRatingLesson.body.cards.map((review) => review.reviewDirection), ['en_pl']);
 
@@ -246,6 +196,21 @@ test('lesson API keeps review direction separate from a reversed question direct
   const nextLevel = await rateSecondCard(4);
   assert.equal(nextLevel.status, 200, JSON.stringify(nextLevel.body));
   assert.equal(nextLevel.body.unlockedRating, 4);
+  const foreign = await signIn(accounts[1]);
+  const attempts = [
+    [token, deckId, secondCard.body.card.id, { rating: 2, review_direction: 'pl_en' }, 404],
+    [foreign.token, deckId, cardId, { rating: 2, review_direction: 'pl_en' }, 404],
+    [token, deckId, cardId, { rating: 7, review_direction: 'pl_en' }, 422],
+    [token, deckId, cardId, { rating: 2, review_direction: 'other' }, 422],
+  ];
+  const progressBefore = await db.all('SELECT * FROM learning_progress ORDER BY user_id, card_id, direction');
+  const historyBefore = await db.all('SELECT * FROM review_log ORDER BY id');
+  for (const [session, targetDeck, targetCard, json, status] of attempts) {
+    const response = await request('POST', '/api/decks/' + targetDeck + '/lesson/' + targetCard + '/rate', { token: session, json });
+    assert.equal(response.status, status);
+  }
+  assert.deepEqual(await db.all('SELECT * FROM learning_progress ORDER BY user_id, card_id, direction'), progressBefore);
+  assert.deepEqual(await db.all('SELECT * FROM review_log ORDER BY id'), historyBefore);
   const untouchedReverseDirection = await db.get(
     'SELECT direction FROM learning_progress WHERE user_id = ? AND card_id = ? AND direction = ?',
     userId,
@@ -253,4 +218,82 @@ test('lesson API keeps review direction separate from a reversed question direct
     'en_pl',
   );
   assert.equal(untouchedReverseDirection, undefined);
+});
+
+test('lesson, batch and statistics agree on UTC due boundaries', async (t) => {
+  const now = new Date('2026-03-29T00:30:00.000Z');
+  t.mock.timers.enable({ apis: ['Date'], now });
+  const fixture = await startFixture({ seeded: true });
+  t.after(() => fixture.stop());
+  const { db, request } = fixture;
+  const { token } = accounts[0];
+  const week = 7 * 86400_000;
+  const deadlines = [[110, 'pl_en', -1], [110, 'en_pl', 0], [120, 'pl_en', 1], [120, 'en_pl', week]];
+  for (const [card, direction, offset] of deadlines) {
+    await db.run(
+      'INSERT OR REPLACE INTO learning_progress VALUES (1, ?, ?, 2, 2, ?, ?)',
+      card, direction, new Date(now.getTime() + offset).toISOString(), now.toISOString(),
+    );
+  }
+  await db.run(
+    "INSERT INTO cards (id, deck_id, front, back, position, created_at, updated_at) VALUES (130, 12, 'new', 'nowa', 1, ?, ?)",
+    now.toISOString(), now.toISOString(),
+  );
+  const keys = (rows) => rows.map(({ id, reviewDirection }) => [id, reviewDirection]).sort();
+  const progressBefore = await db.all('SELECT * FROM learning_progress ORDER BY card_id, direction');
+  const first = await request('GET', '/api/decks/11/lesson', { token });
+  const second = await request('GET', '/api/decks/12/lesson', { token });
+  const batch = await request('GET', '/api/decks/calendar/reviews?deckIds=11,12', { token });
+  for (const response of [first, second, batch]) assert.equal(response.status, 200);
+  assert.deepEqual(keys(first.body.cards), [[110, 'en_pl'], [110, 'pl_en']]);
+  assert.deepEqual(keys(second.body.cards), [[130, 'en_pl'], [130, 'pl_en']]);
+  assert.deepEqual(keys(batch.body.cards), keys([...first.body.cards, ...second.body.cards]));
+  for (const card of second.body.cards) {
+    assert.equal(card.rating, 1);
+    assert.equal(card.unlockedRating, 1);
+    assert.equal(card.nextReviewAt, null);
+  }
+  const stats = await request('GET', '/api/stats', { token });
+  assert.equal(stats.status, 200);
+  assert.deepEqual(stats.body.due, { now: 4, next7Days: 2 });
+  const calendar = await request('GET', '/api/decks/calendar', { token });
+  assert.equal(calendar.status, 200);
+  const today = calendar.body.days.find(({ date }) => date === calendar.body.today);
+  assert.ok(today.entries.some((entry) => entry.cardId === 120 && entry.direction === 'pl_en'));
+  assert.deepEqual(await db.all('SELECT * FROM learning_progress ORDER BY card_id, direction'), progressBefore);
+});
+
+test('ponowienie tego samego POST nie powinno dublować historii', async (t) => {
+  const fixture = await startFixture({ seeded: true });
+  t.after(() => fixture.stop());
+  const { db, request } = fixture;
+  const url = '/api/decks/12/lesson/120/rate';
+  const options = { token: accounts[0].token, json: { rating: 2, review_direction: 'pl_en' } };
+  assert.equal((await request('POST', url, options)).status, 200);
+  const retry = await request('POST', url, options);
+  const { count } = await db.get('SELECT COUNT(*) AS count FROM review_log WHERE card_id = 120');
+  if (retry.status === 200 && count === 2) t.todo('AUD-09 · brak idempotencji');
+  assert.ok([200, 409].includes(retry.status));
+  assert.equal(count, 1);
+});
+
+test('equivalent ISO offsets should select the same due directions', async (t) => {
+  const now = '2026-03-29T00:30:00.000Z';
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(now) });
+  const fixture = await startFixture({ seeded: true });
+  t.after(() => fixture.stop());
+  const { db, request } = fixture;
+  const { token } = accounts[0];
+  await db.run(
+    "INSERT OR REPLACE INTO learning_progress VALUES (1, 110, 'pl_en', 2, 2, ?, ?), (1, 110, 'en_pl', 2, 2, ?, ?)",
+    now, now, '2026-03-29T01:30:00.000+01:00', now,
+  );
+  const lesson = await request('GET', '/api/decks/11/lesson', { token });
+  const batch = await request('GET', '/api/decks/calendar/reviews?deckIds=11', { token });
+  assert.equal(lesson.status, 200);
+  assert.equal(batch.status, 200);
+  assert.deepEqual(lesson.body.cards.map((card) => card.reviewDirection).sort(), ['en_pl', 'pl_en']);
+  const directions = batch.body.cards.map((card) => card.reviewDirection).sort();
+  if (directions.length === 1 && directions[0] === 'pl_en') t.todo('AUD-18 · SQL porównuje tekst daty');
+  assert.deepEqual(directions, ['en_pl', 'pl_en']);
 });

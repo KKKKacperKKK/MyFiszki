@@ -1,6 +1,14 @@
 # Macierz regresji statystyk i kalendarza (SC)
 
-**Status wykonania: wszystkie pozycje w tej macierzy są niewykonane w audycie.** Wzmianki o istniejących testach opisują pokrycie ocenione na podstawie ich źródeł. Kontrole infrastruktury są w [raporcie ISO](docker-pilot.md).
+## Wykonanie pakietu C · 12 grudnia 2026
+
+| Status | Scenariusze i dowód |
+|---|---|
+| PASS | SC-002, SC-004, SC-005, SC-011. Zweryfikowano jednostki agregacji, domyślną rekonstrukcję passy oraz granice kolejki i okna siedmiu dni. [Statystyki API](../../tests/statistics-api.test.js) · [Agregacja](../../tests/statistics.test.js) · [Granice terminów](../../tests/study-api.test.js). |
+| Częściowe pokrycie | SC-001 (autoryzacja i API, bez widoku), SC-008 (kaskada w libSQL, bez wariantu zachowanej historii), SC-009 (stary JSON i obie kopie; bez osobnej macierzy polityki importowanej historii), SC-012 (plan i kolejka w API, bez UI), SC-016 (rollback potwierdzony, bez równoległej migawki). [Statystyki API](../../tests/statistics-api.test.js) · [Import](../../tests/card-import-api.test.js) · [Kalendarz API](../../tests/study-api.test.js). |
+| Znany defekt | SC-006 / AUD-17 — statycznie stwierdzone użycie domyślnych interwałów przy rekonstrukcji serii z historii. Kontrakt historii własnych interwałów pozostaje otwarty. SC-007 / AUD-09 — diagnostyka potwierdziła duplikację po ponowieniu tego samego dnia, bez wariantu północy. SC-010 / AUD-19 — suma wyniosła 3 zamiast 1, dziś 2 zamiast 1 dla dwóch przyszłych zdarzeń. SC-015 / AUD-18 — dwie równoważne chwile dały dwa kierunki w lekcji i jeden w kolejce zbiorczej. [Rekonstrukcja](../../server/statistics.js#L113) · [Historia](../../tests/statistics-api.test.js) · [Kolejka](../../tests/study-api.test.js). |
+| FAIL | Brak nieoczekiwanych niepowodzeń w zakresie wykonanych scenariuszy. |
+| Niewykonane | SC-003, SC-013, SC-014. |
 
 Źródło: sekcja 6.8 pakietu MYFISZKI_AUDIT_MATERIALS. Szczegóły, w tym przykłady AUD-17 z sekcji 4, zawiera [audyt statystyk](../audits/statistics.md). Odwołania w tabeli prowadzą do scenariuszy w [macierzy LR](LR.md). Bezpieczeństwo importu i spójność migawki uzupełniają [SEC-011/012/014](SEC.md). Testy API i E2E wymagają [izolacji i SEC-020](isolation.md).
 

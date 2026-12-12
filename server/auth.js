@@ -20,7 +20,12 @@ function identityOrigin(req) {
  * Uwierzytelnianie przez Netlify Identity. Token (cookie `nf_jwt` albo nagłówek Bearer)
  * jest weryfikowany w usłudze Identity, a użytkownik mapowany na wiersz w tabeli `users`.
  */
-export function createAuth({ db }) {
+export function createAuth({
+  db,
+  verifyIdentity = (req, token) => fetch(`${identityOrigin(req)}/user`, {
+    headers: { Authorization: `Bearer ${token}` },
+  }),
+}) {
   const cache = new Map(); // token → { identityUser, expires }
 
   async function verify(req, token) {
@@ -29,7 +34,7 @@ export function createAuth({ db }) {
 
     let response;
     try {
-      response = await fetch(`${identityOrigin(req)}/user`, { headers: { Authorization: `Bearer ${token}` } });
+      response = await verifyIdentity(req, token);
     } catch {
       throw new HttpError(503, 'identity_unavailable', 'Usługa logowania jest chwilowo niedostępna.');
     }

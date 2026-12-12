@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { admin } from '@netlify/identity';
 import { toUser } from '../serializers.js';
 
-export function authRoutes({ db, auth, uploads }) {
+export function authRoutes({ db, auth, uploads, deleteIdentity = (id) => admin.deleteUser(id) }) {
   const router = Router();
 
   router.get('/me', auth.requireAuth, (req, res) => {
@@ -24,7 +24,7 @@ export function authRoutes({ db, auth, uploads }) {
 
     await uploads.remove(...files);
     try {
-      await admin.deleteUser(req.identityUser.id);
+      await deleteIdentity(req.identityUser.id);
     } catch (err) {
       console.warn('Nie udało się usunąć użytkownika z Netlify Identity:', err?.message);
     }

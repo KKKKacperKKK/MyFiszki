@@ -77,11 +77,15 @@ function errorHandler({ maxUploadBytes }) {
  * Składa całą aplikację: baza danych, uwierzytelnianie, API oraz serwowanie zbudowanego frontendu.
  * Zwraca `{ app, db, close }` — dzięki temu testy mogą uruchomić własną, odizolowaną instancję.
  */
-export async function createApp(config) {
-  const db = await openDatabase(config);
-  const auth = createAuth({ db });
-  const uploads = createUploads(config);
-  const services = { db, auth, uploads, limits: config.limits };
+export async function createApp(config, {
+  connectDatabase = openDatabase,
+  imageStore,
+  identity,
+} = {}) {
+  const db = await connectDatabase(config);
+  const auth = createAuth({ db, verifyIdentity: identity?.verify });
+  const uploads = createUploads(config, imageStore);
+  const services = { db, auth, uploads, limits: config.limits, deleteIdentity: identity?.deleteUser };
 
   const app = express();
   app.disable('x-powered-by');

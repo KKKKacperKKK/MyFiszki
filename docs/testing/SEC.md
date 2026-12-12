@@ -1,6 +1,14 @@
 # Macierz bezpieczeństwa (SEC)
 
-**Status wykonania: wszystkie pozycje w tej macierzy są niewykonane w audycie.** Wzmianki o istniejących testach opisują pokrycie ocenione na podstawie ich źródeł. Kontrole infrastruktury są w [raporcie ISO](docker-pilot.md).
+## Wykonanie pakietu C · 12 grudnia 2026
+
+| Status | Scenariusze i dowód |
+|---|---|
+| PASS | SEC-007 (obca fiszka i niepasujący zestaw, bez zmiany postępu oraz historii), SEC-017 (zawartość, limit, klucze i chroniona odpowiedź obrazu), SEC-020 (izolacja i odmowa odziedziczonej konfiguracji). [Nauka API](../../tests/study-api.test.js) · [Obrazy API](../../tests/api.test.js) · [Magazyn](../../tests/blob-store.test.js) · [Kontrola startu](isolation.md#sec-020). |
+| Częściowe pokrycie | SEC-002/003/005 (Bearer, cookie, pierwszeństwo, anonimowość, awaria weryfikacji i usunięcie konta, bez pełnej macierzy dostawcy, cyklu sesji i CSRF), SEC-006/008/009/010 (dwa konta, odmowa odczytu i zapisu, zakres kopii, nowe identyfikatory i rollback partii kart, bez pełnej macierzy kopii), SEC-015/016 (błąd SQL przy usuwaniu konta i awaria zapisu z obrazem, bez awarii magazynu i Identity po commicie), SEC-021 (lokalny syntetyczny DDL i odrzucanie niepoprawnych ID). [API](../../tests/api.test.js) · [Import](../../tests/card-import-api.test.js) · [Schemat](../../tests/isolation/schema.sql). |
+| Znany defekt / wymaganie niespełnione | SEC-001 / R-01 — domyślny transport produkcyjny zachowuje dotychczasowe wyznaczanie celu przy braku stałego adresu. Atrapa ma stały cel, więc jej wyniki nie potwierdzają naprawy. SEC-011 — diagnostyka potwierdziła AUD-18/19, bez pełnej macierzy importu. SEC-012 — diagnostyka AUD-09 odtworzyła duplikat sekwencyjny. [Identity](../../server/auth.js#L12) · [Nauka](../../tests/study-api.test.js) · [Statystyki](../../tests/statistics-api.test.js). |
+| FAIL | Brak nieoczekiwanych niepowodzeń w zakresie wykonanych scenariuszy. |
+| Niewykonane | SEC-004, SEC-013, SEC-014, SEC-018, SEC-019. |
 
 Źródło: sekcja 7.10 pakietu MYFISZKI_AUDIT_MATERIALS. Sekcja 7 przywołana w SEC-015 to macierz częściowych awarii w [audycie bezpieczeństwa](../audits/security.md). SEC-020 stanowi warunek uruchomienia testowego API. [Wymagania izolacji](isolation.md).
 

@@ -1,0 +1,20 @@
+table inet myfiszki {
+    chain input {
+        type filter hook input priority filter; policy drop;
+        iifname "lo" ip saddr 127.0.0.1 ip daddr 127.0.0.1 ct state new tcp dport { 18080, 18081 } counter accept
+        iifname "lo" ip saddr 127.0.0.1 ip daddr 127.0.0.1 ct state established tcp sport { 18080, 18081 } counter accept
+        iifname "lo" ip saddr 127.0.0.1 ip daddr 127.0.0.1 ct state established tcp dport { 18080, 18081 } counter accept
+        counter drop
+    }
+    chain output {
+        type filter hook output priority filter; policy drop;
+        oifname "lo" ip saddr 127.0.0.1 ip daddr 127.0.0.1 ct state new tcp dport { 18080, 18081 } counter accept
+        oifname "lo" ip saddr 127.0.0.1 ip daddr 127.0.0.1 ct state established tcp sport { 18080, 18081 } counter accept
+        oifname "lo" ip saddr 127.0.0.1 ip daddr 127.0.0.1 ct state established tcp dport { 18080, 18081 } counter accept
+        counter drop
+    }
+    chain forward {
+        type filter hook forward priority filter; policy drop;
+        counter drop
+    }
+}

@@ -23,10 +23,8 @@ function detectImageType(buffer) {
   return IMAGE_TYPES.find((type) => type.matches(buffer)) ?? null;
 }
 
-export function createUploads({ maxUploadBytes }) {
-  // Lokalnie pliki trafiają do .local-data; na Netlify używamy trwałych Netlify Blobs.
-  const store = getBlobStore('card-images', { consistency: 'strong' });
-
+// Lokalnie pliki trafiają do .local-data; na Netlify używamy trwałych Netlify Blobs.
+export function createUploads({ maxUploadBytes }, store = getBlobStore('card-images', { consistency: 'strong' })) {
   const upload = multer({
     storage: multer.memoryStorage(),
     limits: { fileSize: maxUploadBytes, files: 1, fields: 20, fieldSize: 64 * 1024 },

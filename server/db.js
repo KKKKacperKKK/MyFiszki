@@ -38,6 +38,10 @@ export async function openDatabase({ tursoDatabaseUrl, tursoAuthToken } = {}) {
   }
 
   const client = createClient({ url, authToken });
+  return connectLibsqlClient(client);
+}
+
+export async function connectLibsqlClient(client) {
   await client.execute('PRAGMA foreign_keys = ON');
   const queries = createQueries(client);
 

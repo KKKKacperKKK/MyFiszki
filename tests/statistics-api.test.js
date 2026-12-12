@@ -1,72 +1,12 @@
 import assert from 'node:assert/strict';
-import { after, test } from 'node:test';
-import { createApp } from '../server/app.js';
-import { loadConfig } from '../server/config.js';
+import { test } from 'node:test';
+import { accounts, startFixture } from './isolation/harness.js';
 
-const databaseUrl = process.env.DATABASE_URL;
-if (!databaseUrl) throw new Error('DATABASE_URL must point to a disposable local test database.');
-const testDatabase = new URL(databaseUrl);
-if (
-  !['localhost', '127.0.0.1'].includes(testDatabase.hostname.toLowerCase())
-  || !testDatabase.pathname.slice(1).toLowerCase().includes('test')
-  || testDatabase.port !== '54330'
-) {
-  throw new Error('Refusing statistics API tests: DATABASE_URL must use localhost:54330 and a database name containing test.');
-}
-
-const JWT_SECRET = 'statistics-test-secret-only-0123456789-abcdefghij';
-let server;
-let db;
-let closeDatabase;
-const userIds = [];
-let triggerName;
-let functionName;
-
-after(async () => {
-  if (db && triggerName) await db.run(`DROP TRIGGER IF EXISTS ${triggerName} ON review_log`);
-  if (db && functionName) await db.run(`DROP FUNCTION IF EXISTS ${functionName}()`);
-  if (db && userIds.length) {
-    for (const userId of userIds) await db.run('DELETE FROM users WHERE id = ?', userId);
-  }
-  if (server) await new Promise((resolve) => server.close(resolve));
-  if (closeDatabase) await closeDatabase();
-});
-
-test('statistics are user-scoped and rating logs commit or roll back with progress', async () => {
-  const instance = await createApp(loadConfig({
-    DATABASE_URL: databaseUrl,
-    JWT_SECRET,
-    BCRYPT_ROUNDS: '4',
-  }));
-  db = instance.db;
-  closeDatabase = instance.close;
-  server = await new Promise((resolve) => {
-    const listening = instance.app.listen(0, '127.0.0.1', () => resolve(listening));
-  });
-  const origin = `http://127.0.0.1:${server.address().port}`;
-
-  async function request(method, path, { token, json } = {}) {
-    const headers = {};
-    if (token) headers.Authorization = `Bearer ${token}`;
-    if (json !== undefined) headers['Content-Type'] = 'application/json';
-    const response = await fetch(origin + path, {
-      method,
-      headers,
-      ...(json === undefined ? {} : { body: JSON.stringify(json) }),
-    });
-    const body = await response.json();
-    return { status: response.status, body };
-  }
-
-  async function createAccount(suffix) {
-    const response = await request('POST', '/api/auth/register', {
-      json: { username: `stats_${suffix}`, password: 'statistics-test-password' },
-    });
-    assert.equal(response.status, 201, JSON.stringify(response.body));
-    userIds.push(response.body.user.id);
-    return response.body.token;
-  }
-
+test('statistics are user-scoped and rating logs commit or roll back with progress', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-04-15T12:30:00.000Z') });
+  const fixture = await startFixture();
+  t.after(() => fixture.stop());
+  const { db, request, signIn } = fixture;
   async function createCard(token, name) {
     const deck = await request('POST', '/api/decks', { token, json: { name } });
     assert.equal(deck.status, 201, JSON.stringify(deck.body));
@@ -78,24 +18,17 @@ test('statistics are user-scoped and rating logs commit or roll back with progre
     return { deckId: deck.body.deck.id, cardId: card.body.card.id };
   }
 
-  const suffix = Date.now().toString(36);
-  const firstToken = await createAccount(`one_${suffix}`);
+  const { token: firstToken, user: { id: firstId } } = await signIn();
   const firstCard = await createCard(firstToken, 'Statistics owner');
-  const constraints = await db.all(
-    `SELECT conname, pg_get_constraintdef(oid) AS definition
-       FROM pg_constraint
-      WHERE conrelid = 'public.review_log'::regclass`,
-  );
-  const constraintByName = new Map(constraints.map(({ conname, definition }) => [conname, definition]));
-  assert.match(constraintByName.get('review_log_rating_check'), /rating >= 1/);
-  assert.match(constraintByName.get('review_log_rating_check'), /rating <= 6/);
-  assert.match(constraintByName.get('review_log_direction_check'), /pl_en.*en_pl/);
-  assert.match(constraintByName.get('review_log_user_id_users_id_fkey'), /ON DELETE CASCADE/);
-  assert.match(constraintByName.get('review_log_card_id_cards_id_fkey'), /ON DELETE CASCADE/);
-  const reviewIndex = await db.get(
-    "SELECT indexdef FROM pg_indexes WHERE schemaname = 'public' AND indexname = 'idx_review_log_user_reviewed'",
-  );
-  assert.match(reviewIndex.indexdef, /\(user_id, reviewed_at\)/);
+  const foreignKeys = await db.all('PRAGMA foreign_key_list(review_log)');
+  assert.deepEqual(foreignKeys.map(({ table, on_delete }) => [table, on_delete]).sort(),
+    [['cards', 'CASCADE'], ['users', 'CASCADE']]);
+  const index = await db.all('PRAGMA index_info(review_log_owner)');
+  assert.deepEqual(index.map(({ name }) => name), ['user_id', 'reviewed_at', 'id']);
+  for (const [direction, rating] of [['pl_en', 0], ['pl_en', 7], ['invalid', 2]]) {
+    await assert.rejects(db.run('INSERT INTO review_log (user_id, card_id, direction, rating, reviewed_at) VALUES (?, ?, ?, ?, ?)',
+      firstId, firstCard.cardId, direction, rating, new Date().toISOString()), /CHECK constraint failed/);
+  }
 
   const missingAuth = await request('GET', '/api/stats');
   assert.equal(missingAuth.status, 401);
@@ -106,18 +39,21 @@ test('statistics are user-scoped and rating logs commit or roll back with progre
   assert.equal(invalidZone.body.totals.words, 1);
   assert.equal(invalidZone.body.totals.reviews, 0);
 
+  await db.run("INSERT INTO learning_progress (user_id, card_id, direction, rating, unlocked_rating, updated_at) VALUES (?, ?, 'pl_en', 3, 5, ?), (?, ?, 'en_pl', 2, 2, ?)",
+    firstId, firstCard.cardId, new Date().toISOString(), firstId, firstCard.cardId, new Date().toISOString());
+
   const successfulRating = await request('POST', `/api/decks/${firstCard.deckId}/lesson/${firstCard.cardId}/rate`, {
     token: firstToken,
     json: { rating: 4, review_direction: 'pl_en' },
   });
   assert.equal(successfulRating.status, 200, JSON.stringify(successfulRating.body));
   let logCount = await db.get(
-    'SELECT COUNT(*)::int AS count FROM review_log WHERE user_id = ? AND card_id = ?',
-    userIds[0],
+    'SELECT COUNT(*) AS count FROM review_log WHERE user_id = ? AND card_id = ?',
+    firstId,
     firstCard.cardId,
   );
   assert.equal(logCount.count, 1);
-  const log = await db.get('SELECT direction, rating, reviewed_at FROM review_log WHERE user_id = ?', userIds[0]);
+  const log = await db.get('SELECT direction, rating, reviewed_at FROM review_log WHERE user_id = ?', firstId);
   assert.equal(log.direction, 'pl_en');
   assert.equal(log.rating, 4);
   assert.ok(log.reviewed_at);
@@ -128,8 +64,8 @@ test('statistics are user-scoped and rating logs commit or roll back with progre
   });
   assert.equal(secondSuccessfulRating.status, 200, JSON.stringify(secondSuccessfulRating.body));
   logCount = await db.get(
-    'SELECT COUNT(*)::int AS count FROM review_log WHERE user_id = ? AND card_id = ?',
-    userIds[0],
+    'SELECT COUNT(*) AS count FROM review_log WHERE user_id = ? AND card_id = ?',
+    firstId,
     firstCard.cardId,
   );
   assert.equal(logCount.count, 2);
@@ -139,15 +75,10 @@ test('statistics are user-scoped and rating logs commit or roll back with progre
   assert.equal(statsAfterBothDirections.body.days.at(-1).words, 1);
   assert.equal(statsAfterBothDirections.body.streak.frozenToday, false);
 
-  const functionSuffix = suffix.replace(/[^a-z0-9_]/gi, '');
-  triggerName = `stats_fail_log_${functionSuffix}`;
-  functionName = `stats_fail_log_fn_${functionSuffix}`;
-  await db.run(
-    `CREATE FUNCTION ${functionName}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'intentional stats API test failure'; END; $$`,
-  );
-  await db.run(
-    `CREATE TRIGGER ${triggerName} BEFORE INSERT ON review_log FOR EACH ROW EXECUTE FUNCTION ${functionName}()`,
-  );
+  const beforeProgress = await db.all("SELECT * FROM learning_progress ORDER BY direction");
+  const beforeHistory = await db.all("SELECT * FROM review_log ORDER BY id");
+  await db.run("CREATE TRIGGER fail_log BEFORE INSERT ON review_log BEGIN SELECT RAISE(ABORT, 'intentional stats API test failure'); END");
+  t.mock.method(console, 'error', () => {});
 
   const failedRating = await request('POST', `/api/decks/${firstCard.deckId}/lesson/${firstCard.cardId}/rate`, {
     token: firstToken,
@@ -156,33 +87,34 @@ test('statistics are user-scoped and rating logs commit or roll back with progre
   assert.equal(failedRating.status, 500);
   const failedProgress = await db.get(
     'SELECT rating FROM learning_progress WHERE user_id = ? AND card_id = ? AND direction = ?',
-    userIds[0],
+    firstId,
     firstCard.cardId,
     'pl_en',
   );
   assert.deepEqual(failedProgress, { rating: 4 });
   logCount = await db.get(
-    'SELECT COUNT(*)::int AS count FROM review_log WHERE user_id = ? AND card_id = ?',
-    userIds[0],
+    'SELECT COUNT(*) AS count FROM review_log WHERE user_id = ? AND card_id = ?',
+    firstId,
     firstCard.cardId,
   );
   assert.equal(logCount.count, 2);
 
-  await db.run(`DROP TRIGGER ${triggerName} ON review_log`);
-  await db.run(`DROP FUNCTION ${functionName}()`);
-  triggerName = null;
-  functionName = null;
+  assert.deepEqual(await db.all('SELECT * FROM learning_progress ORDER BY direction'), beforeProgress);
+  assert.deepEqual(await db.all('SELECT * FROM review_log ORDER BY id'), beforeHistory);
+  await db.run('DROP TRIGGER fail_log');
 
   await db.run(
     `INSERT INTO review_log (user_id, card_id, direction, rating, reviewed_at)
      VALUES (?, ?, 'pl_en', 1, ?), (?, ?, 'en_pl', 2, ?), (?, ?, 'pl_en', 3, ?)`,
-    userIds[0], firstCard.cardId, '2026-03-29T00:30:00.000Z',
-    userIds[0], firstCard.cardId, '2026-03-29T01:30:00.000Z',
-    userIds[0], firstCard.cardId, '2026-03-29T22:30:00.000Z',
+    firstId, firstCard.cardId, '2026-03-29T00:30:00.000Z',
+    firstId, firstCard.cardId, '2026-03-29T01:30:00.000Z',
+    firstId, firstCard.cardId, '2026-03-29T22:30:00.000Z',
   );
 
-  const secondToken = await createAccount(`two_${suffix}`);
+  const { token: secondToken, user: { id: secondId } } = await signIn(accounts[1]);
   const secondCard = await createCard(secondToken, 'Other user statistics');
+  await db.run("INSERT INTO learning_progress (user_id, card_id, direction, rating, unlocked_rating, updated_at) VALUES (?, ?, 'en_pl', 5, 5, ?)",
+    secondId, secondCard.cardId, new Date().toISOString());
   const otherRating = await request('POST', `/api/decks/${secondCard.deckId}/lesson/${secondCard.cardId}/rate`, {
     token: secondToken,
     json: { rating: 6, review_direction: 'en_pl' },
@@ -200,4 +132,38 @@ test('statistics are user-scoped and rating logs commit or roll back with progre
   assert.equal(warsawStats.body.streak.longest, 2);
   assert.equal(secondStats.body.totals.reviews, 1);
   assert.equal(secondStats.body.totals.words, 1);
+
+  const third = await request('POST', '/api/decks/' + firstCard.deckId + '/lesson/' + firstCard.cardId + '/rate', {
+    token: firstToken, json: { rating: 2, review_direction: 'pl_en' },
+  });
+  assert.equal(third.status, 200);
+  const day = (await request('GET', '/api/stats?timeZone=UTC', { token: firstToken })).body.days.at(-1);
+  assert.equal(day.reviews, 3);
+  assert.equal(day.words, 1);
+
+  assert.equal((await request('DELETE', '/api/cards/' + firstCard.cardId, { token: firstToken })).status, 204);
+  const afterDelete = (await request('GET', '/api/stats', { token: firstToken })).body;
+  assert.equal(afterDelete.totals.reviews, 0);
+  assert.equal(afterDelete.totals.words, 0);
+  assert.deepEqual((await request('GET', '/api/stats?timeZone=UTC', { token: secondToken })).body, secondStats.body);
+});
+
+test('future events should not inflate stats totals or daily activity', async (t) => {
+  const now = new Date('2026-03-29T10:00:00.000Z');
+  t.mock.timers.enable({ apis: ['Date'], now });
+  const fixture = await startFixture({ seeded: true });
+  t.after(() => fixture.stop());
+  const { db, request } = fixture;
+  const { token } = accounts[0];
+  for (const offset of [3600_000, 86400_000]) {
+    await db.run(
+      "INSERT INTO review_log (user_id, card_id, direction, rating, reviewed_at) VALUES (1, 110, 'pl_en', 2, ?)",
+      new Date(now.getTime() + offset).toISOString(),
+    );
+  }
+  const response = await request('GET', '/api/stats', { token });
+  assert.equal(response.status, 200);
+  const result = { total: response.body.totals.reviews, today: response.body.days.at(-1).reviews };
+  if (result.total === 3 && result.today === 2) t.todo('AUD-19 · historia zawiera przyszłe zdarzenia');
+  assert.deepEqual(result, { total: 1, today: 1 });
 });

@@ -1,12 +1,20 @@
 # Macierz regresji nauki (LR)
 
-**Status wykonania: wszystkie pozycje w tej macierzy są niewykonane w audycie.** Wzmianki o istniejących testach opisują pokrycie ocenione na podstawie ich źródeł. Kontrole infrastruktury są w [raporcie ISO](docker-pilot.md).
+## Wykonanie pakietu C · 12 grudnia 2026
+
+| Status | Scenariusze i dowód |
+|---|---|
+| PASS | LR-006, LR-007, LR-008, LR-009, LR-012, LR-013, LR-019. Zweryfikowano kierunki, ocenianie, granice terminów UTC, odmowę bez zapisu, rollback i import. [Nauka](../../tests/study-api.test.js) · [Reguły](../../tests/leitner.test.js) · [Rollback](../../tests/statistics-api.test.js) · [Import](../../tests/card-import-api.test.js). |
+| Częściowe pokrycie | LR-005 (oba API bez UI), LR-010 (jednostkowa kolejka bez wznowienia w UI), LR-018 (zmiana interwału po odczycie lekcji, termin przy ocenie i zachowanie terminu po resecie, bez UI), LR-020 (starszy zapis i odczyt kierunków, bez pełnej macierzy stanów), LR-022 (grupowanie wokół zmiany dnia i DST bez kompletnego scenariusza oceny na granicy). [Interwały](../../tests/study-settings-api.test.js) · [Statystyki](../../tests/statistics-api.test.js). |
+| Znany defekt | LR-016 / AUD-09. Powtórzenie POST dopisało drugi wpis. Asercja oczekuje jednego wpisu i pozostaje diagnostyką TODO. [Test](../../tests/study-api.test.js). |
+| FAIL | Brak nieoczekiwanych niepowodzeń w zakresie wykonanych scenariuszy. |
+| Niewykonane | LR-001–004, LR-011, LR-014–015, LR-017, LR-021. Obejmuje przeglądarkę oraz równoległe sesje. |
 
 Źródło: sekcja 5.9 pakietu MYFISZKI_AUDIT_MATERIALS. Zakres zmian określa [kontrakt nauki](../learning-contract.md), a dowody opisuje [audyt nauki](../audits/learning.md). Testy API i E2E wymagają [izolacji i SEC-020](isolation.md).
 
 Wyniki LR-015–018 opisują także znane defekty lub nieustalone zachowanie współbieżne. Do regresji należy zachować rozróżnienie błędów i spójność zapisu. Widoczność komunikatu, ponowienie, kolejność równoległych operacji i etykiety interwału wymagają odrębnych oczekiwań. LR-010 i LR-021 opisują bieżący powrót i wznowienie. Docelowe polityki są [otwarte](../decisions.md#oczekujące-na-decyzję-lub-potwierdzenie).
 
-`P0` oznacza ochronę integralności lub podstawowej ścieżki nauki, `P1` ochronę ważnego zachowania. **Jedn.** oznacza test jednostkowy, **API** test integracyjny. Pokrycie oceniono po kodzie testów. „API poza skryptem” oznacza istniejącą specyfikację testu, pomijaną przez domyślne `npm test`. Nie potwierdzono poprawności jej uruchomienia. [Zakres domyślnej komendy](../../package.json#L15)
+`P0` oznacza ochronę integralności lub podstawowej ścieżki nauki, `P1` ochronę ważnego zachowania. **Jedn.** oznacza test jednostkowy, **API** test integracyjny. Poniższe odwołania do „API poza skryptem” opisują stan audytu przed pakietem C. [Uruchomienie pakietu C](isolation.md#uruchomienie-pakietów-b-i-c)
 
 | ID · priorytet · poziom | Stan i działanie | Wynik według kodu i oczekiwany zapis | Źródło i pokrycie |
 |---|---|---|---|

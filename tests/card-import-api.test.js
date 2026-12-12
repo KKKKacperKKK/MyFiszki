@@ -1,73 +1,12 @@
 import assert from 'node:assert/strict';
-import { after, test } from 'node:test';
-import { createApp } from '../server/app.js';
-import { loadConfig } from '../server/config.js';
+import { test } from 'node:test';
+import { accounts, startFixture } from './isolation/harness.js';
 
-const databaseUrl = process.env.DATABASE_URL;
-if (!databaseUrl) throw new Error('DATABASE_URL must point to a disposable local test database.');
-const testDatabase = new URL(databaseUrl);
-if (
-  !['localhost', '127.0.0.1'].includes(testDatabase.hostname.toLowerCase())
-  || !testDatabase.pathname.slice(1).toLowerCase().includes('test')
-  || testDatabase.port !== '54330'
-) {
-  throw new Error('Refusing card import API tests: DATABASE_URL must use localhost:54330 and a database name containing test.');
-}
-
-const JWT_SECRET = 'card-import-test-secret-only-0123456789-abcdefghij';
-let server;
-let db;
-let closeDatabase;
-const userIds = [];
-const triggerName = `card_import_fail_${process.pid}`;
-const functionName = `${triggerName}_function`;
-
-after(async () => {
-  if (db) await db.run(`DROP TRIGGER IF EXISTS ${triggerName} ON cards`);
-  if (db) await db.run(`DROP FUNCTION IF EXISTS ${functionName}()`);
-  if (db) {
-    for (const userId of userIds) await db.run('DELETE FROM users WHERE id = ?', userId);
-  }
-  if (server) await new Promise((resolve) => server.close(resolve));
-  if (closeDatabase) await closeDatabase();
-});
-
-test('card import is atomic, scoped to the owner, and creates due cards without progress', async () => {
-  const instance = await createApp(loadConfig({
-    DATABASE_URL: databaseUrl,
-    JWT_SECRET,
-    BCRYPT_ROUNDS: '4',
-  }));
-  db = instance.db;
-  closeDatabase = instance.close;
-  server = await new Promise((resolve) => {
-    const listening = instance.app.listen(0, '127.0.0.1', () => resolve(listening));
-  });
-  const origin = `http://127.0.0.1:${server.address().port}`;
-
-  async function request(method, path, { token, json, text } = {}) {
-    const headers = {};
-    if (token) headers.Authorization = `Bearer ${token}`;
-    if (json !== undefined) headers['Content-Type'] = 'application/json';
-    if (text !== undefined) headers['Content-Type'] = 'text/plain';
-    const response = await fetch(origin + path, {
-      method,
-      headers,
-      ...(json !== undefined ? { body: JSON.stringify(json) } : {}),
-      ...(text !== undefined ? { body: text } : {}),
-    });
-    const body = response.status === 204 ? null : await response.json();
-    return { status: response.status, body };
-  }
-
-  async function createAccount(username) {
-    const response = await request('POST', '/api/auth/register', {
-      json: { username, password: 'card-import-test-password' },
-    });
-    assert.equal(response.status, 201, JSON.stringify(response.body));
-    userIds.push(response.body.user.id);
-    return response.body.token;
-  }
+test('card import is atomic, scoped to the owner, and creates due cards without progress', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-03-29T00:30:00.000Z') });
+  const fixture = await startFixture();
+  t.after(() => fixture.stop());
+  const { db, request, signIn } = fixture;
 
   async function createDeck(token, name) {
     const response = await request('POST', '/api/decks', { token, json: { name } });
@@ -75,9 +14,8 @@ test('card import is atomic, scoped to the owner, and creates due cards without 
     return response.body.deck.id;
   }
 
-  const suffix = Date.now().toString(36);
-  const ownerToken = await createAccount(`import_owner_${suffix}`);
-  const otherToken = await createAccount(`import_other_${suffix}`);
+  const { token: ownerToken } = await signIn();
+  const { token: otherToken } = await signIn(accounts[1]);
   const ownerDeckId = await createDeck(ownerToken, 'JSON import owner');
   const otherDeckId = await createDeck(otherToken, 'JSON import other');
 
@@ -105,7 +43,7 @@ test('card import is atomic, scoped to the owner, and creates due cards without 
     ],
   );
   const cardIds = loaded.body.cards.map(({ id }) => id);
-  const progressRows = await db.all('SELECT card_id FROM learning_progress WHERE card_id = ANY(?::bigint[])', cardIds);
+  const progressRows = await db.all('SELECT card_id FROM learning_progress WHERE card_id IN (?, ?, ?)', ...cardIds);
   assert.deepEqual(progressRows, []);
   const dueLesson = await request('GET', `/api/decks/${ownerDeckId}/lesson`, { token: ownerToken });
   assert.equal(dueLesson.status, 200, JSON.stringify(dueLesson.body));
@@ -128,15 +66,8 @@ test('card import is atomic, scoped to the owner, and creates due cards without 
   assert.equal(skippedDuplicates.status, 201, JSON.stringify(skippedDuplicates.body));
   assert.deepEqual(skippedDuplicates.body, { added: 1, skipped: 1 });
 
-  await db.run(
-    `CREATE FUNCTION ${functionName}() RETURNS trigger LANGUAGE plpgsql AS $$
-     BEGIN
-       IF NEW.front = 'force-failure' THEN RAISE EXCEPTION 'intentional import rollback test'; END IF;
-       RETURN NEW;
-     END
-     $$`,
-  );
-  await db.run(`CREATE TRIGGER ${triggerName} BEFORE INSERT ON cards FOR EACH ROW EXECUTE FUNCTION ${functionName}()`);
+  await db.run("CREATE TRIGGER fail_card_import BEFORE INSERT ON cards WHEN NEW.front = 'force-failure' BEGIN SELECT RAISE(ABORT, 'intentional import rollback test'); END");
+  t.mock.method(console, 'error', () => {});
   const failedImport = await request('POST', `/api/decks/${ownerDeckId}/cards/import`, {
     token: ownerToken,
     text: JSON.stringify([
@@ -155,4 +86,49 @@ test('card import is atomic, scoped to the owner, and creates due cards without 
   assert.equal(foreignImport.status, 404);
   const foreignDeck = await request('GET', `/api/decks/${otherDeckId}`, { token: otherToken });
   assert.equal(foreignDeck.body.cards.length, 0);
+});
+
+test('account copies restore dated or dateless progress under new IDs without touching the source', async (t) => {
+  const now = '2026-03-30T10:00:00.000Z';
+  const old = '2026-03-29T00:30:00.000Z';
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(now) });
+  const fixture = await startFixture({ seeded: true });
+  t.after(() => fixture.stop());
+  const { db, request } = fixture;
+  const [a, b] = accounts;
+  const sourceBefore = await db.all('SELECT * FROM learning_progress WHERE user_id = 1');
+  for (const includeDates of [true, false]) {
+    const backup = await request('GET', '/api/data/export?includeDates=' + includeDates, { token: a.token });
+    assert.equal(backup.status, 200);
+    assert.deepEqual(backup.body.decks.map(({ name }) => name).sort(),
+      ['synthetic deck 11', 'synthetic deck 12']);
+    const imported = await request('POST', '/api/data/import', {
+      token: b.token, text: JSON.stringify(backup.body),
+    });
+    assert.equal(imported.status, 201, JSON.stringify(imported.body));
+    assert.deepEqual(imported.body, { decks: 2, cards: 2 });
+  }
+  const copied = await db.all(
+    `SELECT p.card_id, p.direction, p.rating, p.next_review_at, d.user_id AS owner
+     FROM learning_progress p JOIN cards c ON p.card_id = c.id JOIN decks d ON d.id = c.deck_id
+     WHERE p.user_id = 2 ORDER BY p.card_id`,
+  );
+  assert.equal(copied.length, 2);
+  assert.equal(new Set(copied.map(({ card_id }) => card_id)).size, 2);
+  assert.ok(copied.every(({ card_id }) => card_id !== 110));
+  assert.deepEqual(copied.map(({ card_id, ...row }) => row), [
+    { direction: 'pl_en', rating: 2, next_review_at: old, owner: 2 },
+    { direction: 'pl_en', rating: 2, next_review_at: now, owner: 2 },
+  ]);
+  assert.deepEqual(await db.all('SELECT card_id, reviewed_at FROM review_log WHERE user_id = 2'),
+    [{ card_id: copied[0].card_id, reviewed_at: old }]);
+  assert.deepEqual(await db.all('SELECT * FROM learning_progress WHERE user_id = 1'), sourceBefore);
+
+  const statsA = await request('GET', '/api/stats', { token: a.token });
+  const statsB = await request('GET', '/api/stats', { token: b.token });
+  assert.equal(statsA.status, 200);
+  assert.equal(statsB.status, 200);
+  assert.equal(statsA.body.totals.reviews, 1);
+  assert.equal(statsB.body.totals.reviews, 1);
+  assert.equal(statsB.body.totals.words, 5);
 });

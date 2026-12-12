@@ -1,6 +1,46 @@
 # Docelowe środowisko testowe MyFiszki
 
-Zatwierdzona platforma to Docker Desktop na WSL2, Linux amd64. VirtualBox pozostaje wariantem rezerwowym do osobnego zatwierdzenia. Budżet dodatkowy wynosi 0 zł miesięcznie. Szczegóły zależności i schematu pochodzą z planu historycznego (sekcja 8 pakietu MYFISZKI_AUDIT_MATERIALS), a platforma i warstwy izolacji z decyzji podjętych po diagnostyce (sekcje 1, 9–11). Implementacja wymaga osobnego zatwierdzenia. [Decyzje](../decisions.md).
+Zatwierdzona platforma to Docker Desktop na WSL2, Linux amd64. VirtualBox pozostaje wariantem rezerwowym do osobnego zatwierdzenia. Budżet dodatkowy wynosi 0 zł miesięcznie. [Decyzje](../decisions.md).
+
+## Uruchomienie pakietów B i C
+
+Z katalogu repozytorium, przy uruchomionym Docker Desktop:
+
+```powershell
+pwsh -NoProfile -File tests/isolation/run.ps1
+```
+
+Tymczasowy standard testowy to Node **v24.24.0** z oficjalnego obrazu `node:24-bookworm-slim`, przypiętego do `sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8`. Dockerfile sprawdza wersję i instaluje zależności z lockfile dla Linux amd64 przez `npm ci --omit=dev --ignore-scripts`. Skrypt buduje z osobnego katalogu z 53 jawnie wymienionymi plikami oraz anonimową konfiguracją klienta Docker. Wbudowane obrazy przykładowe zastępuje syntetyczny piksel. Punkt startowy serwera, archiwum, sekrety i lokalna baza nie wchodzą do obrazu. [Dockerfile](../../tests/isolation/Dockerfile) · [Lista wejść i uruchomienie](../../tests/isolation/run.ps1).
+
+Skrypt tworzy kontener z `network=none`, rootfs tylko do odczytu, tmpfs `/scratch` 64 MiB i `no-new-privileges`. Sprawdza konfigurację przed startem, następnie skrypt w kontenerze instaluje reguły nftables i oddaje sterowanie procesowi UID/GID 65534 z pustymi grupami i wszystkimi maskami capabilities równymi zero. Reguły przepuszczają TCP na `127.0.0.1:18080` (Express) i `127.0.0.1:18081` (Identity). Port 18082 służy wyłącznie jako aktywny odbiornik testu odmowy. Baza `file:`, obrazy i pliki tymczasowe trafiają do `/scratch`. [Reguły nftables](../../tests/isolation/loopback.nft) · [Bramka](../../tests/isolation/run.js) · [Fixture](../../tests/isolation/fixture.js).
+
+Pierwszy kontener kończy kontrole izolacji i syntetycznego API oraz jest usuwany przed uruchomieniem drugiego kontenera. Drugi powtarza kontrole, wykonuje istniejące `npm test` oraz uruchamia szeregowo pięć testowych plików API. Każdy zestaw API ma świeży plik libSQL i lokalną Identity na tych samych dwóch dozwolonych portach. Błąd kontroli izolacji blokuje start aplikacji i testów. Skrypt usuwa kontenery, katalog kontekstu i znacznik obrazu utworzonego dla przebiegu.
+
+## ISO-001–ISO-014
+
+12 grudnia 2026 r., Docker Engine 29.8.0, `desktop-linux`, obraz `linux/amd64`. Wynik **14/14 PASS**.
+
+| Kontrola | Dowód z docelowego obrazu |
+|---|---|
+| ISO-001, ISO-002 | Platforma zgodna, `network=none`, tylko `lo`, brak tras zewnętrznych. |
+| ISO-003, ISO-004 | HTTP 200 na portach 18080 i 18081. |
+| ISO-005–ISO-007 | Nasłuch 18082 potwierdzony przez inode gniazda w `/proc`. Próba TCP, przekierowanie i niezależny proces potomny zakończyły się timeoutem. |
+| ISO-008, ISO-009 | UID/GID 65534, puste grupy, zerowe capabilities, `NoNewPrivs=1`, `Seccomp=2`. Próba zmiany nftables odrzucona. |
+| ISO-010–ISO-012 | Zapis w tmpfs 64 MiB powiódł się. Bezpośredni zapis poza tmpfs i zapis przez symlink zwróciły `EROFS`. Brak montowań hosta, opublikowanych portów i Docker socket. |
+| ISO-013 | Zgodna lista 53 wejść pakietu C i zmiennych procesu. Ścieżki wykluczone z obrazu zwróciły `ENOENT`. |
+| ISO-014 | Kod 0, zamknięte nasłuchy i klient bazy, reset fixture po sukcesie oraz błędzie, usunięty kontener i katalog kontekstu. |
+
+## SEC-020
+
+**PASS.** Proces z syntetycznymi wartościami `TURSO_DATABASE_URL` i `IDENTITY_URL` zakończył się kodem 78 przed importem aplikacji. Niedozwolony odbiornik odnotował zero połączeń. Test potwierdził brak plików `.env` i punktu startowego, który je ładuje, oraz odmowę zapisu poza tmpfs.
+
+## Wyniki pakietu C
+
+Syntetyczne API **2/2 PASS** w każdym kontenerze. Potwierdzono FK także w transakcji, odrzucenie osieroconych rekordów, kaskady, odrębne konta A i B, odmowę anonimowego i obcego dostępu do obrazu oraz lokalne usunięcie tożsamości A z zachowaniem konta B.
+
+`npm test` dał **54 PASS**, 0 FAIL, 0 SKIP. Pięć przeniesionych plików API dało **25 PASS**, 0 FAIL, 0 SKIP i **3 TODO** z niezaliczonymi oczekiwaniami diagnostycznymi dla AUD-09, AUD-18 i AUD-19. Kod końcowy przebiegu wyniósł 0. Dwa testy syntetyczne liczone raz dają łącznie 81 PASS. [LR](LR.md) · [SC](SC.md) · [SEC](SEC.md).
+
+Przegląd pakietu B potwierdził dotychczasowe adaptery domyślne, rzeczywiste middleware Express i lokalny transport używany wyłącznie w fixture. Historyczne przypadki rejestracji, haseł, limitów loginu i podpisu JWT dotyczyły wycofanej usługi logowania. Lokalny pakiet C sprawdza przekazanie sesji, przyjęcie lub odmowę przez Identity, brak utworzenia profilu po odmowie lub awarii i zachowanie dostępu po usunięciu konta. Cykl zarządzany przez rzeczywistego dostawcę pozostaje poza tym przebiegiem.
 
 ## Diagnoza środowiska
 
@@ -13,12 +53,12 @@ Raporty odnotowały Windows x64, włączoną wirtualizację, Docker Desktop 4.92
 | Sieć | `network=none`, bez publikacji portów. `nftables` z domyślną odmową w przestrzeni sieciowej kontenera. Dopuszczone są tylko zatwierdzone porty TCP na `127.0.0.1` i odpowiedzi na te połączenia. Reguły obowiązują Node, biblioteki natywne, procesy potomne i ewentualną przeglądarkę. |
 | Uprawnienia procesów | Zaufany start zakłada i sprawdza filtr przed wykonaniem testu. Błąd kończy start. Test i jego procesy działają bez roota, dodatkowych grup i capabilities. Wymagane `no-new-privileges`. |
 | System plików | Obraz i rootfs tylko do odczytu. Wydzielony tmpfs na bazę, obrazy, pliki tymczasowe i ewentualny profil przeglądarki. Brak montowań katalogów hosta i Docker socket. Weryfikacja rzeczywistej ścieżki obejmuje odsyłacze poza katalog przebiegu. |
-| Zawartość obrazu | Jawna lista źródeł i zależności. Wykluczone `.env*`, `data/fiszki.db`, `.local-data`, `.netlify`, `.git`, istniejący `dist` i profile przeglądarki. Zależności z lockfile i natywny libSQL dla Linux amd64 przygotowane przed odłączeniem. Docelowa wersja Node pozostaje otwarta. |
+| Zawartość obrazu | Jawna lista źródeł i zależności. Wykluczone `.env*`, `data/fiszki.db`, `.local-data`, `.netlify`, `.git`, istniejący `dist` i profile przeglądarki. Zależności z lockfile i natywny libSQL dla Linux amd64 przygotowane przed odłączeniem. |
 | Konfiguracja | Jawna lista dozwolonych zmiennych i pełny zestaw lokalnych zależności. Brak produkcyjnych sekretów, konfiguracji Turso/Netlify, proxy i dziedziczonych mechanizmów preload. Odrzucić niedozwolone ustawienia przed importem aplikacji lub zainicjalizowaniem klienta usługi. |
 | Express i Identity | Uruchomić rzeczywiste middleware i routery Express na loopbackie z lokalną atrapą Identity, obejmując w testach właściwe operacje weryfikacji i usuwania. Transport atrapy ma jawny cel, odrzuca przekierowania i ma ograniczony czas oczekiwania. Bez lokalnego punktu startowego ładującego `.env`, bez Netlify Dev. |
 | Baza, magazyn i czas | Syntetyczny, świeży libSQL z adresem `file:` w tmpfs, jawnie wskazany tymczasowy magazyn plików oraz kontrolowany zegar dla terminów, historii i przypadków zmiany dnia. Bez połączenia z produkcją. |
 
-Samo przekazanie obiektu do `loadConfig` nie zapewnia izolacji, ponieważ adapter bazy i wybór magazynu mogą korzystać z konfiguracji procesu. W miejscach składania zależności projekt zakłada jawny wybór bazy, magazynu, klienta Identity i zegara. [Express](../../server/app.js#L80), [punkt wejścia lokalnego](../../server/index.js#L5), [adapter bazy](../../server/db.js#L32), [magazyn](../../server/blob-store.js#L6), [usuwanie tożsamości](../../server/routes/auth.js#L25).
+Fixture przekazuje do `createApp` klienta libSQL dla lokalnego pliku, jawny magazyn i transport Identity z ustalonym adresem, odmową przekierowań i limitem czasu. Rzeczywiste middleware Express nadal weryfikuje tożsamość i kontroluje dostęp do zasobów. Czas ustala `node:test` przez mock `Date`. [Express](../../server/app.js#L80) · [Fixture](../../tests/isolation/fixture.js).
 
 ## Proponowany schemat syntetyczny i dane
 
@@ -37,7 +77,7 @@ To **syntetyczny schemat kontraktowy**. Lokalne klucze i wartości domyślne maj
 
 **Daty i kaskady.** Zwykłe fixture używają kanonicznego UTC ISO. Kolumny dat pozostają tekstowe, żeby dało się sprawdzić zachowanie obecnego kodu wobec danych historycznych i niestandardowych dat. Należy sprawdzić FK także po otwarciu transakcji i na wszystkich używanych połączeniach. Jeżeli `PRAGMA foreign_keys` nie obejmuje wymaganej ścieżki, kontrola izolacji ma przerwać testy. Same FK do konta i fiszki nie potwierdzają wspólnego właściciela. Tę właściwość nadal weryfikują routery i testy dwóch kont. [server/auth.js](../../server/auth.js#L43), [server/routes/decks.js](../../server/routes/decks.js#L315), [server/routes/statistics.js](../../server/routes/statistics.js#L10), [server/routes/study-settings.js](../../server/routes/study-settings.js#L16)
 
-### Dane syntetyczne i reset
+### Plan danych dla kolejnych scenariuszy i reset
 
 - **Konta i zestawy.** Dwa syntetyczne profile Identity, A i B, z rozłącznymi sesjami, rozpoznawalnymi danymi i niepokrywającymi się ID. A ma dwa zestawy, B co najmniej jeden. Dwa zestawy A pozwalają sprawdzić zarówno izolację między kontami, jak i niezgodność pary zestaw–fiszka w obrębie konta.
 - **Fiszki i czas.** Stała chwila odniesienia `2026-03-29T00:30:00.000Z`. Fiszki tekstowe, mały syntetyczny obraz, fiszka bez wiersza postępu, opanowana w obu kierunkach oraz fiszka z różnymi ocenami w obu kierunkach. Osobne terminy tuż przed chwilą odniesienia, dokładnie w niej i tuż po niej. A ma własne interwały, B korzysta z domyślnych i ma odrębne testy zapisu ustawień.
@@ -51,4 +91,4 @@ To **syntetyczny schemat kontraktowy**. Lokalne klucze i wartości domyślne maj
 3. Po potwierdzeniu granicy sprawdzić inicjalizację nowej bazy, FK w zapytaniach i transakcjach, kaskady oraz rozdział dwóch kont przez middleware. Potwierdzić zamknięcie nasłuchu i uchwytów oraz reset po sukcesie i błędzie.
 4. Dopiero po tych kontrolach wykonywać scenariusze API z [LR](LR.md), [SC](SC.md) i [SEC](SEC.md). Przed przyszłymi testami UI powtórzyć kontrole dla uruchamianej przeglądarki w tymczasowym profilu pod tymi samymi ograniczeniami.
 
-Pilotaż potwierdził mechanizmy separacji dla syntetycznych procesów HTTP. Izolacja aplikacji i zachowanie natywnego libSQL, middleware z lokalnymi zależnościami oraz ewentualnej przeglądarki wymagają osobnych dowodów. Atrybuty produkcyjnych cookie, proxy, cykl sesji Netlify i rzeczywisty DDL Turso pozostają poza weryfikacją lokalnej atrapy.
+Atrybuty produkcyjnych cookie, proxy, cykl sesji Netlify, rzeczywisty DDL Turso i przeglądarka pozostają poza weryfikacją tego środowiska.
