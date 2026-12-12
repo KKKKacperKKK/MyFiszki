@@ -12,6 +12,7 @@
 
 - Czytaj tylko potrzebne pliki i zakresy. Wracaj do odczytu, gdy pojawiły się nowe dane albo trzeba rozstrzygnąć konkretną wątpliwość. Otwieraj pojedyncze trafne referencje i ograniczaj nadmiarowe wyniki narzędzi.
 - Dobieraj weryfikację do zakresu. Uwzględnij istotne błędy, kontrole bezpieczeństwa i wymagane testy. Raportuj zwięźle wynik, ograniczenia i to, czego nie udało się potwierdzić. Oszczędności tokenów deklaruj wyłącznie na podstawie pomiaru.
+- Przed zmianami mechanizmów nauki, statystyk, bezpieczeństwa lub danych korzystaj selektywnie z odpowiednich kontraktów i macierzy testowych w [docs/](docs/).
 
 ## Routing skilli
 
