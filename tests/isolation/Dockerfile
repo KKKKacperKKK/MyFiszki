@@ -14,6 +14,7 @@ COPY server/ ./server/
 COPY shared/ ./shared/
 COPY client/ ./client/
 COPY tests/ ./tests/
+COPY sql/ ./sql/
 # Use generated synthetic pixels in place of the application's bundled sample images.
 RUN cp tests/isolation/sample-images-data.js server/sample-images-data.js
 
