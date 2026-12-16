@@ -2,4 +2,9 @@
 /forgot-password  /index.html   200
 /register         /index.html   200
 /account          /index.html   200
+/decks            /index.html   200
+/statistics       /index.html   200
+/statistics/*     /index.html   200
+/study-settings   /index.html   200
+/calendar         /index.html   200
 /decks/*          /index.html   200

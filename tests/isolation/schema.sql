@@ -60,3 +60,78 @@ CREATE INDEX cards_deck ON cards(deck_id, position, id);
 CREATE INDEX review_log_owner ON review_log(user_id, reviewed_at, id);
 CREATE INDEX review_log_card ON review_log(card_id);
 CREATE INDEX learning_progress_card ON learning_progress(card_id);
+
+-- Zdarzenia pozostają przypisane do konta po usunięciu fiszki.
+CREATE TABLE review_receipts (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  operation TEXT NOT NULL,
+  deck_id INTEGER NOT NULL,
+  card_id INTEGER NOT NULL,
+  direction TEXT NOT NULL,
+  rating INTEGER NOT NULL,
+  result TEXT NOT NULL,
+  day TEXT NOT NULL,
+  fingerprint TEXT NOT NULL,
+  eligible INTEGER NOT NULL CHECK (eligible IN (0,1)),
+  pending INTEGER NOT NULL CHECK (pending IN (0,1)),
+  PRIMARY KEY (user_id, operation)
+);
+CREATE INDEX review_days ON review_receipts(user_id, day);
+CREATE INDEX pending_rewards ON review_receipts(user_id) WHERE pending = 1;
+CREATE TABLE xp_events (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  operation TEXT NOT NULL,
+  day TEXT NOT NULL,
+  card_id INTEGER NOT NULL,
+  direction TEXT NOT NULL,
+  fingerprint TEXT NOT NULL,
+  PRIMARY KEY (user_id, operation),
+  FOREIGN KEY (user_id, operation) REFERENCES review_receipts(user_id, operation) ON DELETE CASCADE,
+  UNIQUE (user_id, day, card_id, direction)
+);
+CREATE TABLE earned_badges (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  code TEXT NOT NULL,
+  operation TEXT NOT NULL,
+  PRIMARY KEY (user_id, code)
+);
+CREATE TABLE ranking_profiles (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  display_name TEXT NOT NULL,
+  avatar TEXT NOT NULL
+);
+CREATE TABLE explorers (
+ user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+ handle TEXT UNIQUE NOT NULL, settings TEXT NOT NULL
+);
+CREATE TABLE practice_answers (
+ user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ operation TEXT NOT NULL, day TEXT NOT NULL, card_id INTEGER NOT NULL,
+ mode TEXT NOT NULL, correct INTEGER NOT NULL, combo INTEGER NOT NULL,
+ PRIMARY KEY(user_id,operation)
+);
+CREATE UNIQUE INDEX one_success ON practice_answers(user_id,day,card_id,mode) WHERE correct=1;
+CREATE TABLE finals (period TEXT, start TEXT, PRIMARY KEY(period,start));
+CREATE TABLE trophies (
+ user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ period TEXT NOT NULL, start TEXT NOT NULL, place INTEGER NOT NULL, points INTEGER NOT NULL,
+ PRIMARY KEY(user_id,period,start), FOREIGN KEY(period,start) REFERENCES finals(period,start)
+);
+CREATE TABLE discoveries (
+ user_id INTEGER NOT NULL, code TEXT NOT NULL, day TEXT NOT NULL, seen INTEGER DEFAULT 0,
+ PRIMARY KEY(user_id,code), FOREIGN KEY(user_id,code) REFERENCES earned_badges(user_id,code) ON DELETE CASCADE
+);
+CREATE INDEX xp_dates ON xp_events(day,user_id);
+CREATE INDEX answers_owner ON practice_answers(user_id,mode,correct);
+CREATE TABLE participation (
+ user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+ joined TEXT NOT NULL, departed TEXT
+);
+CREATE INDEX participation_dates ON participation(user_id,joined,departed);
+CREATE TABLE practice_prompts (
+ user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+ card_id INTEGER REFERENCES cards(id) ON DELETE CASCADE,
+ mode TEXT NOT NULL, reverse INTEGER NOT NULL, operation TEXT UNIQUE NOT NULL,
+ version TEXT NOT NULL, expires INTEGER NOT NULL,
+ PRIMARY KEY(user_id,card_id,mode)
+);

@@ -31,7 +31,6 @@ const TITLES = { login: 'Zaloguj się', register: 'Załóż konto', forgot: 'Nie
 
 /** Ekran logowania, rejestracji i resetu hasła — konta obsługuje Netlify Identity (e-mail + hasło). */
 export default function AuthPage({ mode }) {
-  const isRegister = mode === 'register';
   const needsConfirm = mode === 'register' || mode === 'recovery';
   useDocumentTitle(TITLES[mode]);
 
@@ -43,6 +42,7 @@ export default function AuthPage({ mode }) {
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [rememberMe, setRememberMe] = useState(false);
   const [confirmPassword, setConfirmPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState({ mode, errors: {}, formError: null, info: null });
@@ -69,7 +69,7 @@ export default function AuthPage({ mode }) {
     setBusy(true);
     showProblems({});
     try {
-      if (mode === 'login') await login(email, password);
+      if (mode === 'login') await login(email, password, rememberMe);
       else if (mode === 'register') {
         const active = await register(email, password);
         if (!active) {
@@ -91,7 +91,7 @@ export default function AuthPage({ mode }) {
   }
 
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div className="auth-page flex min-h-dvh flex-col">
       <div className="flex justify-end p-3 sm:p-4">
         <ThemeToggle />
       </div>
@@ -99,12 +99,13 @@ export default function AuthPage({ mode }) {
       <main className="flex flex-1 flex-col items-center px-4 pb-20 pt-2 sm:justify-center sm:pt-0">
         <div className="w-full max-w-sm">
           <div className="mb-8 flex flex-col items-center text-center">
-            <Logo className="size-14" />
-            <p className="mt-4 font-serif text-4xl font-semibold tracking-tight">Fiszki</p>
-            <p className="mt-2 text-[15px] text-muted">Twórz własne zestawy i ucz się w swoim tempie.</p>
+            <Link to="/" className="flex flex-col items-center" aria-label="MyFiszki — strona główna">
+              <Logo className="size-14" />
+              <span className="mt-4 font-serif text-4xl font-semibold tracking-tight">MyFiszki</span>
+            </Link>
           </div>
 
-          <div className="rounded-3xl border border-line bg-surface p-6 shadow-pop sm:p-8">
+          <div className="paper p-6 sm:p-8">
             <h1 className="font-serif text-2xl font-semibold tracking-tight">{TITLES[mode]}</h1>
 
             {notice ? (
@@ -150,6 +151,9 @@ export default function AuthPage({ mode }) {
                 />
               ) : null}
 
+              {mode === 'forgot' && <p className="text-sm text-muted">
+                Jeśli konto istnieje, wyślemy link do ustawienia nowego hasła.
+              </p>}
               {formError ? <Alert>{formError}</Alert> : null}
 
                       {needsConfirm ? (
@@ -165,9 +169,21 @@ export default function AuthPage({ mode }) {
                         />
                       ) : null}
 
+              {mode === 'login' && import.meta.env.MODE === 'demo' && (
+                <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
+                  <input type="checkbox" className="size-5 accent-accent" checked={rememberMe}
+                    onChange={(event) => setRememberMe(event.target.checked)} />
+                  Zapamiętaj mnie
+                </label>
+              )}
               <Button type="submit" variant="primary" size="lg" loading={busy} className="mt-1 w-full">
                 {{ login: 'Zaloguj się', register: 'Załóż konto', forgot: 'Wyślij link', recovery: 'Zapisz hasło' }[mode]}
               </Button>
+              {mode !== 'login' && mode !== 'recovery' && (
+                <Link to="/login" state={location.state} className="flex min-h-11 items-center justify-center font-semibold text-accent underline">
+                  Wróć do logowania
+                </Link>
+              )}
               {mode === 'login' ? (
                 <Link to="/forgot-password" className="justify-self-center text-sm font-medium text-muted underline-offset-4 hover:underline">
                   Nie pamiętasz hasła?
@@ -177,15 +193,15 @@ export default function AuthPage({ mode }) {
 
           </div>
 
-          {mode !== 'recovery' ? (
+          {mode === 'login' ? (
           <p className="mt-6 text-center text-[15px] text-muted">
-            {isRegister ? 'Masz już konto?' : 'Nie masz jeszcze konta?'}{' '}
+            Nie masz jeszcze konta?{' '}
             <Link
-              to={isRegister ? '/login' : '/register'}
+              to="/register"
               state={location.state}
               className="rounded font-semibold text-accent underline-offset-4 hover:underline"
             >
-              {isRegister ? 'Zaloguj się' : 'Załóż konto'}
+              Załóż konto
             </Link>
           </p>
           ) : null}

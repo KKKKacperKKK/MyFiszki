@@ -7,12 +7,13 @@ export function statisticsRoutes({ db, auth }) {
 
   router.get('/', async (req, res) => {
     const timeZone = normalizeTimeZone(typeof req.query.timeZone === 'string' ? req.query.timeZone : null);
+    const now = new Date();
     const reviewEvents = await db.all(
       `SELECT card_id, direction, rating, reviewed_at
          FROM review_log
-        WHERE user_id = ?
+        WHERE user_id = ? AND julianday(reviewed_at) <= julianday(?)
         ORDER BY reviewed_at, id`,
-      req.user.id,
+      req.user.id, now.toISOString(),
     );
     const reviewsByDate = new Map();
     for (const review of reviewEvents) {
@@ -43,7 +44,7 @@ export function statisticsRoutes({ db, auth }) {
       req.user.id,
     );
     res.json({
-      ...aggregateStatistics({ dailyReviews, cardRows, reviewEvents, now: new Date(), timeZone }),
+      ...aggregateStatistics({ dailyReviews, cardRows, reviewEvents, now, timeZone }),
     });
   });
 

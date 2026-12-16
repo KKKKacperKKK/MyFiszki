@@ -1,14 +1,21 @@
+import { Riko, useLessonReactions } from '../components/Riko.jsx';
+import { StudyProgress } from '../components/StudyProgress.jsx';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Check, ChevronDown, CircleHelp, GraduationCap, PartyPopper, WifiOff } from 'lucide-react';
-import { useParams } from 'react-router';
+import { ArrowLeft, Check, ChevronDown, CircleHelp, PartyPopper, WifiOff } from 'lucide-react';
+import { useParams, useSearchParams } from 'react-router';
+import { usePreferences } from '../lib/preferences.jsx';
+import { CardImage } from '../components/CardImage.jsx';
+import { SpeakButton } from '../components/SpeakButton.jsx';
+import { Today, Space } from '../components/Space.jsx';
+import { Navigation, Wordmark } from '../components/Layout.jsx';
 import { ThemeToggle } from '../components/ThemeToggle.jsx';
 import StudyCalendar from '../components/StudyCalendar.jsx';
 import { Button, ButtonLink, IconLink, Skeleton, StatePanel } from '../components/ui.jsx';
 import { api } from '../lib/api.js';
-import { STUDY_TIME_ZONE } from '../../../shared/calendar-time.js';
+import { dateKeyInTimeZone, STUDY_TIME_ZONE } from '../../../shared/calendar-time.js';
 import { useDocumentTitle, useFetch } from '../lib/hooks.js';
-import { detectDeckLanguages } from '../lib/lang.js';
-import { cx } from '../lib/utils.js';
+import { detectDeckLanguages, resolveSpeechLanguage } from '../lib/lang.js';
+import { cx, directionsLabel } from '../lib/utils.js';
 import {
   availableRatingsForReview,
   chooseNextReview,
@@ -19,6 +26,17 @@ import {
   reviewKey,
   shuffleReviewQueue,
 } from '../../../server/leitner.js';
+
+function reviewOperationId() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  // Starsze przeglądarki obsługujące Web Crypto, ale bez randomUUID.
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 15) | 64;
+  bytes[8] = (bytes[8] & 63) | 128;
+  return Array.from(bytes, (byte, i) =>
+    ([4, 6, 8, 10].includes(i) ? '-' : '') + byte.toString(16).padStart(2, '0')
+  ).join('');
+}
 
 function intervalLabel(minutes) {
   if (minutes === 0) return '0 min';
@@ -182,7 +200,7 @@ function RatingButton({ option, retryAfterFailure, disabled, onRate }) {
         className={cx('flex min-h-20 w-full select-none flex-col items-center justify-center rounded-xl border bg-surface px-2 py-2 text-sm font-semibold transition-colors disabled:opacity-50', option.style)}
       >
         <span>{retryAfterFailure ? option.label : `${option.value}. ${option.label}`}</span>
-        <span className="mt-1 text-center text-xs font-normal opacity-75">Powtórka: {option.interval}</span>
+        <span className="mt-1 text-center text-xs font-normal">Powtórka: {option.interval}</span>
       </button>
       {tooltipOpen ? (
         <span
@@ -201,7 +219,7 @@ function RatingButton({ option, retryAfterFailure, disabled, onRate }) {
 }
 
 const directionLabel = (direction) => (direction === 'pl_en' ? 'polski → angielski' : 'angielski → polski');
-const currentDateKey = () => new Date().toISOString().slice(0, 10);
+const currentDateKey = () => dateKeyInTimeZone(new Date(), STUDY_TIME_ZONE);
 const currentMonthKey = (date = currentDateKey()) => date.slice(0, 7);
 
 function shiftMonth(month, offset) {
@@ -210,13 +228,14 @@ function shiftMonth(month, offset) {
   return date.toISOString().slice(0, 7);
 }
 
-function LessonShell({ deckId, returnTo, returnLabel, onBack, title, remaining, total, children }) {
-  const progress = total ? Math.min(1, Math.max(0, (total - remaining) / total)) : 0;
+function LessonShell({ deckId, returnTo, returnLabel, onBack, title, plan = false, children }) {
   const backTo = returnTo ?? (deckId ? `/decks/${deckId}` : '/');
   const backText = returnLabel ?? (deckId ? 'Wróć do zestawu' : 'Wróć do zestawów');
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div className={cx("session lesson-shell ambient-background flex min-h-dvh flex-col", plan && "plan-shell")}>
+      <Navigation />
       <header className="flex h-14 shrink-0 items-center gap-1 px-2 sm:h-16 sm:px-4">
+        <Wordmark />
         <IconLink
           to={backTo}
           label={backText}
@@ -229,18 +248,6 @@ function LessonShell({ deckId, returnTo, returnLabel, onBack, title, remaining, 
         <p className="min-w-0 flex-1 truncate px-1 text-[15px] font-medium sm:text-base">{title}</p>
         <ThemeToggle />
       </header>
-      {total > 0 ? (
-        <div
-          className="h-1 shrink-0 bg-subtle"
-          role="progressbar"
-          aria-label="Postęp lekcji"
-          aria-valuemin={0}
-          aria-valuemax={total}
-          aria-valuenow={Math.max(0, total - remaining)}
-        >
-          <div className="h-full rounded-r-full bg-accent transition-[width] duration-300" style={{ width: `${progress * 100}%` }} />
-        </div>
-      ) : null}
       {children}
     </div>
   );
@@ -266,10 +273,15 @@ function LessonSession({ decks, initialCards, intervals, returnTo, returnLabel, 
   const [revealed, setRevealed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [assessed, setAssessed] = useState(0);
-  const [total, setTotal] = useState(initialCards.length);
+  const total = assessed + queue.length;
   const [ratingCounts, setRatingCounts] = useState(() => Array(6).fill(0));
   const [nextReviewAt, setNextReviewAt] = useState(null);
   const [rateError, setRateError] = useState(null);
+  const [pending, setPending] = useState(null);
+  const [support, setSupport] = useState(false);
+  const { afterSave, event } = useLessonReactions();
+  const [sessionReward, setSessionReward] = useState({ xp: 0, badges: [], pending: false });
+  const { rewards, riko } = usePreferences();
   const [ratingExplanationOpen, setRatingExplanationOpen] = useState(false);
   const currentReview = queue.find((review) => reviewKey(review) === activeKey) ?? null;
   const currentDeck = currentReview ? deckById.get(currentReview.deckId) : null;
@@ -285,6 +297,13 @@ function LessonSession({ decks, initialCards, intervals, returnTo, returnLabel, 
     recentItemIdsRef.current = updatedRecent;
   }, [currentReview]);
 
+  const face = useRef(null);
+  useEffect(() => {
+    if (!activeKey || (!assessed && !revealed)) return;
+    face.current?.focus({ preventScroll: true });
+    if (face.current?.getBoundingClientRect().top < 0) window.scrollTo(0, 0);
+  }, [activeKey, revealed, assessed]);
+
   async function rate(rating) {
     if (!currentReview || !revealed || saving) return;
     setSaving(true);
@@ -293,42 +312,63 @@ function LessonSession({ decks, initialCards, intervals, returnTo, returnLabel, 
     const key = reviewKey(currentReview);
     let saved = false;
     try {
-      const progress = await api(`/decks/${currentReview.deckId}/lesson/${currentReview.id}/rate`, {
-        method: 'POST',
-        body: { rating, review_direction: currentReview.reviewDirection },
-      });
+      const operationId = pending?.operationId ?? reviewOperationId();
+      const check = () => api('/rewards/receipts/' + operationId);
+      let progress;
+      try {
+        progress = pending ? await check() : await api(`/decks/${currentReview.deckId}/lesson/${currentReview.id}/rate`, {
+          method: 'POST',
+          body: { operationId, rating, review_direction: currentReview.reviewDirection },
+        });
+      } catch (error) {
+        if (!pending && error.status >= 400 && error.status < 500 && error.status !== 408) throw error;
+        setPending({ operationId, rating });
+        try {
+          if (pending) throw error;
+          progress = await check();
+        } catch {
+          setRateError('Nie ma potwierdzenia zapisu. Sprawdź wynik lub wróć do planu. Ocena nie zostanie wysłana ponownie.');
+          return;
+        }
+      }
+      setPending(null);
       saved = true;
+      setSupport(rating === 1);
+      if (rewards && progress.reward) {
+        const { xp = 0, badges = [], pending = false } = progress.reward;
+        setSessionReward(previous => ({
+          xp: previous.xp + xp,
+          badges: [...previous.badges, ...badges],
+          pending: previous.pending || pending,
+        }));
+      }
       ratedReviewKeys.current.add(key);
-      setAssessed((value) => value + 1);
       setRatingCounts((counts) => counts.map((count, index) => (index === rating - 1 ? count + 1 : count)));
       setNextReviewAt((current) => (!current || progress.nextReviewAt < current ? progress.nextReviewAt : current));
-      setRevealed(false);
 
-      const remaining = removeReviewFromQueue(queueRef.current, currentReview);
-      queueRef.current = remaining;
-      setQueue(remaining);
+      let remaining = removeReviewFromQueue(queueRef.current, currentReview);
       const next = chooseNextReview(remaining, recentItemIdsRef.current);
-      setActiveKey(next ? reviewKey(next) : null);
-      setTotal(assessed + 1 + remaining.length);
-
+      let nextKey = next ? reviewKey(next) : null;
       try {
         const deckIds = encodeURIComponent(decks.map((deck) => deck.id).join(','));
         const latest = await api(`/decks/calendar/reviews?deckIds=${deckIds}`);
-        const reconciled = reconcileReviewQueue(queueRef.current, latest.cards, {
+        remaining = reconcileReviewQueue(remaining, latest.cards, {
           now: new Date(),
           ratedReviewKeys: ratedReviewKeys.current,
         });
-        queueRef.current = reconciled;
-        setQueue(reconciled);
-        setTotal(assessed + 1 + reconciled.length);
-        setActiveKey((currentKey) => {
-          if (currentKey && reconciled.some((review) => reviewKey(review) === currentKey)) return currentKey;
-          const nextReview = chooseNextReview(reconciled, recentItemIdsRef.current);
-          return nextReview ? reviewKey(nextReview) : null;
-        });
+        if (!remaining.some(review => reviewKey(review) === nextKey)) {
+          const nextReview = chooseNextReview(remaining, recentItemIdsRef.current);
+          nextKey = nextReview ? reviewKey(nextReview) : null;
+        }
       } catch (error) {
         setRateError(`Ocena została zapisana, ale nie udało się odświeżyć kolejki. ${error.message}`);
       }
+      queueRef.current = remaining;
+      setQueue(remaining);
+      setActiveKey(nextKey);
+      setAssessed(value => value + 1);
+      afterSave(progress, operationId);
+      setRevealed(false);
     } catch (error) {
       setRateError(saved ? `Ocena została zapisana. ${error.message}` : error.message);
     } finally {
@@ -336,16 +376,39 @@ function LessonSession({ decks, initialCards, intervals, returnTo, returnLabel, 
     }
   }
 
+  const badge = sessionReward.badges.at(-1);
+  const rewardSummary = rewards && sessionReward.xp > 0 ? (
+    <span className="lesson-reward" role="status">
+      <img key={sessionReward.xp} alt="" width="34" height="34"
+        src={badge === 'first' ? '/art/cards.webp' : badge === 'three' ? '/art/paw.webp' : '/art/star.webp'} />
+      +{sessionReward.xp} XP
+    </span>
+  ) : null;
+
+
+
+  const sessionProgress = <StudyProgress completed={assessed} total={total}
+    label="Postęp powtórek" description={`Zapisane oceny: ${assessed} z ${total}. Pozostało w kolejce: ${queue.length}.`} />;
+
   if (!currentReview) {
     return (
-      <LessonShell returnTo={returnTo} returnLabel={returnLabel} onBack={onReturn} title="Lekcje ukończone" remaining={0} total={total}>
+      <LessonShell returnTo={returnTo} returnLabel={returnLabel} onBack={onReturn} title="Lekcje ukończone">
         <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col items-center px-4 py-8 sm:px-6">
           <div className="mb-5 flex size-16 items-center justify-center rounded-full bg-accent-soft text-accent">
-            <PartyPopper className="size-7" aria-hidden="true" />
+            {riko ? <Riko action="finish" event={event} className="riko-end" /> : <PartyPopper className="size-7" aria-hidden="true" />}
           </div>
           <h1 className="text-center font-serif text-3xl font-semibold tracking-tight sm:text-4xl">Powtórki ukończone!</h1>
-          <p className="mt-2 text-center text-muted">Oceniono {assessed} kierunków fiszek.</p>
+          <p className="mt-2 text-center text-muted">Oceniono {directionsLabel(assessed)}.</p>
 
+          {sessionProgress}
+          {rewardSummary}
+          {rewards && sessionReward.badges.length > 0 && (
+            <p className="text-center text-accent" role="status">Zdobyte odznaki · {sessionReward.badges.map(code => ({
+              first: 'Pierwsza ocena', three: '3 dni nauki', fifty: '50 nagrodzonych kierunków',
+            })[code]).join(', ')}</p>
+          )}
+          {rewards && sessionReward.pending && <p role="status">Trwa rozliczanie nagród. Sprawdź wynik w Postępach.</p>}
+          {rateError && <p role="alert" className="mt-3 text-danger">{rateError}</p>}
           <section className="mt-7 w-full rounded-2xl border border-line bg-surface p-5" aria-labelledby="lesson-summary">
             <h2 id="lesson-summary" className="font-semibold">Rozkład ocen</h2>
             <dl className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
@@ -381,6 +444,9 @@ function LessonSession({ decks, initialCards, intervals, returnTo, returnLabel, 
   const isFrontQuestion = questionIsPolish === frontIsPolish;
   const question = isFrontQuestion ? currentReview.front : currentReview.back;
   const answer = isFrontQuestion ? currentReview.back : currentReview.front;
+  const side = isFrontQuestion !== revealed ? 'front' : 'back';
+  const lang = resolveSpeechLanguage(currentReview[side], currentDeck[side + 'Lang'], detectedLanguages[side]);
+  const showImage = currentReview.image && (currentReview.imageSide === 'both' || side === currentReview.imageSide);
   const retryAfterFailure = isRetryAfterFailure(currentReview);
   const allowedRatings = new Set(availableRatingsForReview(currentReview));
   const ratingOptions = retryAfterFailure
@@ -391,23 +457,30 @@ function LessonSession({ decks, initialCards, intervals, returnTo, returnLabel, 
     : allRatingOptions.filter((option) => allowedRatings.has(option.value));
 
   return (
-    <LessonShell returnTo={returnTo} returnLabel={returnLabel} onBack={onReturn} title={`Lekcja · ${currentDeck.name}`} remaining={queue.length} total={total}>
-      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 py-6 sm:px-6 sm:py-8">
-        <div className="mb-4 flex items-center justify-between gap-3 text-sm text-muted">
+    <LessonShell returnTo={returnTo} returnLabel={returnLabel} onBack={onReturn} title={`Lekcja · ${currentDeck.name}`}>
+      <main className="px-5 sm:px-10">
+        <Space label={<span className="flex items-center justify-between">{revealed ? 'Odpowiedź' : 'Pytanie'}{rewardSummary}</span>} title="Powtórka" companion={<Riko className="riko-lesson" event={event} action={revealed ? "study" : support ? "support" : "idle"} />}>
+        {sessionProgress}
+        <div className="my-4 flex flex-wrap items-center justify-between gap-3 text-sm text-muted">
           <span>Pozostało w kolejce: <strong className="text-ink tabular-nums">{queue.length}</strong></span>
           <span>Powtórka: <strong className="text-ink">{directionLabel(currentReview.reviewDirection)}</strong></span>
         </div>
-        <section className="rounded-[28px] border border-line bg-surface p-6 shadow-card sm:p-9" aria-live="polite">
+        <section ref={face} tabIndex={-1} className="lesson-face" aria-label={revealed ? "Odpowiedź" : "Pytanie"} aria-live="polite">
           <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">
             {revealed ? 'Odpowiedź' : 'Pytanie'} · {directionLabel(currentReview.questionDirection)}
           </p>
-          <h1 className="mt-5 whitespace-pre-wrap font-serif text-2xl font-medium leading-relaxed wrap-anywhere sm:text-3xl">
+          {showImage && <CardImage image={currentReview.image} className="my-3 h-32" />}
+          <p className="mt-3 whitespace-pre-wrap text-2xl font-semibold leading-relaxed wrap-anywhere sm:text-3xl" dir="auto" lang={lang}>
             {revealed ? answer : question}
-          </h1>
+          </p>
+          <div className="mt-3 flex items-center justify-between gap-2 border-t border-line pt-2">
+            <span className="text-sm font-semibold wrap-anywhere">{currentDeck.name}</span>
+            <SpeakButton side={side} lang={lang} text={currentReview[side]} speakKey={activeKey + side} />
+          </div>
         </section>
 
         {!revealed ? (
-          <Button className="mt-5 self-center" variant="primary" size="lg" icon={Check} onClick={() => setRevealed(true)}>
+          <Button className="mt-auto" variant="primary" size="lg" icon={Check} onClick={() => setRevealed(true)}>
             Pokaż odpowiedź
           </Button>
         ) : (
@@ -418,7 +491,7 @@ function LessonSession({ decks, initialCards, intervals, returnTo, returnLabel, 
                   key={option.value}
                   option={option}
                   retryAfterFailure={retryAfterFailure}
-                  disabled={saving}
+                  disabled={saving || !!pending}
                   onRate={rate}
                 />
               ))}
@@ -449,7 +522,10 @@ function LessonSession({ decks, initialCards, intervals, returnTo, returnLabel, 
             ) : null}
           </>
         )}
+        {saving && <p role="status" className="mt-3 text-sm text-muted">Sprawdzanie zapisu i kolejki…</p>}
+        {pending && <Button className="mt-4" loading={saving} onClick={() => rate(pending.rating)}>Sprawdź zapis</Button>}
         {rateError ? <p className="mt-3 text-center text-sm text-danger" role="alert">{rateError}</p> : null}
+        </Space>
       </main>
     </LessonShell>
   );
@@ -465,6 +541,7 @@ export default function LessonPage({ globalCalendar = false }) {
   const [calendarMonth, setCalendarMonth] = useState(() => currentMonthKey());
   const [selectedDate, setSelectedDate] = useState(() => currentDateKey());
   const [calendarData, setCalendarData] = useState(null);
+  const [dayPlan, setDayPlan] = useState(null);
   const [calendarStatus, setCalendarStatus] = useState('loading');
   const [calendarError, setCalendarError] = useState(null);
   const [calendarReload, setCalendarReload] = useState(0);
@@ -481,6 +558,7 @@ export default function LessonPage({ globalCalendar = false }) {
       .then((result) => {
         if (!active) return;
         setCalendarData(result);
+        if (result.month === currentMonthKey()) setDayPlan({ deckId, calendar: result });
         setCalendarStatus('success');
       })
       .catch((err) => {
@@ -493,6 +571,19 @@ export default function LessonPage({ globalCalendar = false }) {
     };
   }, [calendarMonth, calendarReload, deckId, globalCalendar]);
 
+  useEffect(() => {
+    if (lesson) window.scrollTo(0, 0);
+  }, [lesson]);
+
+  const [params, setParams] = useSearchParams();
+  const launched = useRef(false);
+  useEffect(() => {
+    if (!globalCalendar || status !== 'ready' || params.get('start') !== 'now' || launched.current) return;
+    launched.current = true;
+    setParams({}, { replace: true });
+    startLesson(null);
+  }, [globalCalendar, status, params, setParams]);
+
   async function startLesson(selectedDeckIds) {
     setStarting(true);
     setStartError(null);
@@ -500,7 +591,7 @@ export default function LessonPage({ globalCalendar = false }) {
       const deckIds = [...new Set(Array.isArray(selectedDeckIds) ? selectedDeckIds : [selectedDeckIds])];
       const requestedDeckIds = encodeURIComponent(deckIds.join(','));
       const [result, settings] = await Promise.all([
-        api(`/decks/calendar/reviews?deckIds=${requestedDeckIds}`),
+        api(selectedDeckIds === null ? '/decks/calendar/reviews' : `/decks/calendar/reviews?deckIds=${requestedDeckIds}`),
         api('/study/settings'),
       ]);
       setLesson({ ...result, intervals: settings.intervals });
@@ -515,6 +606,7 @@ export default function LessonPage({ globalCalendar = false }) {
     setLesson(null);
     setStartError(null);
     setCalendarData(null);
+    setDayPlan(null);
     setCalendarReload((value) => value + 1);
   }
 
@@ -531,7 +623,7 @@ export default function LessonPage({ globalCalendar = false }) {
   if (lesson) {
     if (!lesson.cards.length) {
       return (
-        <LessonShell returnTo={sessionReturnTo} returnLabel={sessionReturnLabel} onBack={onReturn} title="Brak lekcji do wykonania" remaining={0} total={0}>
+        <LessonShell returnTo={sessionReturnTo} returnLabel={sessionReturnLabel} onBack={onReturn} title="Brak lekcji do wykonania">
           <main className="flex flex-1 items-center justify-center px-4">
             <StatePanel
               title="Brak kierunków do powtórki"
@@ -562,20 +654,18 @@ export default function LessonPage({ globalCalendar = false }) {
 
   const pageTitle = globalCalendar ? 'Kalendarz globalny' : `Plan lekcji · ${data.deck.name}`;
   const pageReturnTo = globalCalendar ? '/' : `/decks/${deckId}`;
-  const pageReturnLabel = globalCalendar ? 'Wróć do zestawów' : 'Wróć do zestawu';
+  const pageReturnLabel = globalCalendar ? 'Wróć na pulpit' : 'Wróć do zestawu';
 
   return (
-    <LessonShell returnTo={pageReturnTo} returnLabel={pageReturnLabel} title={pageTitle} remaining={0} total={0}>
-      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col items-center px-4 py-8 sm:px-6">
-        <div className="mb-5 flex size-14 items-center justify-center rounded-full bg-accent-soft text-accent">
-          <GraduationCap className="size-6" aria-hidden="true" />
-        </div>
-        <h1 className="text-center font-serif text-3xl font-semibold tracking-tight sm:text-4xl">Plan lekcji</h1>
-        <p className="mb-6 mt-2 max-w-lg text-center text-muted">
-          {globalCalendar
-            ? 'Wybierz dzień, aby zobaczyć zaplanowane powtórki ze wszystkich zestawów.'
-            : `Wybierz dzień, aby zobaczyć powtórki z zestawu „${data.deck.name}”.`}
-        </p>
+    <LessonShell plan returnTo={pageReturnTo} returnLabel={pageReturnLabel} title={pageTitle}>
+      <div className="plan-columns">
+      {dayPlan?.deckId === deckId &&
+        <div className="plan-day"><Today decks={globalCalendar ? data.decks : [data.deck]}
+          calendar={dayPlan.calendar} start={startLesson} starting={starting} error={startError}
+          refresh={() => { setCalendarMonth(currentMonthKey()); setSelectedDate(currentDateKey()); setCalendarReload(value => value + 1); }} />
+          <img className="plan-art" loading="lazy" src="/art/calendar.webp" width="320" height="320" alt="" />
+        </div>}
+      <main id="kalendarz" className="plan-calendar">
         <StudyCalendar
           month={calendarMonth}
           globalCalendar={globalCalendar}
@@ -604,6 +694,7 @@ export default function LessonPage({ globalCalendar = false }) {
         />
         <ButtonLink className="mt-5" to={pageReturnTo} variant="ghost">{pageReturnLabel}</ButtonLink>
       </main>
+      </div>
     </LessonShell>
   );
 }

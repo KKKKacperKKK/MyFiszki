@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
 const THEME_KEY = 'fiszki.theme';
-const THEME_COLORS = { light: '#f8f6f2', dark: '#12100e' };
+const THEME_COLORS = { light: '#f5f4f0', dark: '#14201f' };
 const listeners = new Set();
 
 function readStoredTheme() {

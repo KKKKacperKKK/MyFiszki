@@ -164,6 +164,5 @@ test('future events should not inflate stats totals or daily activity', async (t
   const response = await request('GET', '/api/stats', { token });
   assert.equal(response.status, 200);
   const result = { total: response.body.totals.reviews, today: response.body.days.at(-1).reviews };
-  if (result.total === 3 && result.today === 2) t.todo('AUD-19 · historia zawiera przyszłe zdarzenia');
   assert.deepEqual(result, { total: 1, today: 1 });
 });

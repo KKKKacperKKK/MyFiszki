@@ -1,20 +1,23 @@
+import { Row, Space } from '../components/Space.jsx';
+import { ThemeToggle } from '../components/ThemeToggle.jsx';
+import { navigationScales, usePreferences } from '../lib/preferences.jsx';
 import { useId, useState } from 'react';
-import { ArrowLeft, Download, Upload } from 'lucide-react';
+import { Download, Upload } from 'lucide-react';
 import { Link, useNavigate } from 'react-router';
 import { Dialog } from '../components/Dialog.jsx';
 import { AccountImportDialog, DataExportDialog } from '../components/DataTransferDialogs.jsx';
 import { PasswordField } from '../components/PasswordField.jsx';
 import { useToast } from '../components/Toast.jsx';
-import { Alert, Button, TextField } from '../components/ui.jsx';
+import { Alert, Button, ButtonLink, TextField } from '../components/ui.jsx';
 import { identityMessage, useAuth } from '../lib/auth.jsx';
 import { useDocumentTitle } from '../lib/hooks.js';
 import { cardsLabel, decksLabel } from '../lib/utils.js';
 
 const dateFormat = new Intl.DateTimeFormat('pl-PL', { dateStyle: 'long' });
 
-function Section({ title, children }) {
+function Section({ title, children, id }) {
   return (
-    <section className="rounded-2xl border border-line bg-surface p-5 sm:p-6">
+    <section id={id} className="rounded-2xl border border-line bg-surface p-5 sm:p-6">
       <h2 className="font-serif text-xl font-semibold tracking-tight">{title}</h2>
       {children}
     </section>
@@ -137,22 +140,39 @@ function DeleteAccountDialog({ onClose }) {
 
 /** Ustawienia konta: zmiana hasła i usunięcie konta. */
 export default function AccountPage() {
-  useDocumentTitle('Konto');
-  const { user } = useAuth();
+  useDocumentTitle('Profil');
+  const { user, logout } = useAuth();
+  const preferences = usePreferences();
   const toast = useToast();
   const [deleting, setDeleting] = useState(false);
   const [transferDialog, setTransferDialog] = useState(null);
 
   return (
-    <div className="mx-auto max-w-xl">
-      <Link to="/" className="-ml-1 inline-flex items-center gap-1.5 rounded-lg px-1 py-0.5 text-sm font-medium text-muted transition-colors hover:text-ink">
-        <ArrowLeft className="size-4" aria-hidden="true" />
-        Zestawy
-      </Link>
-      <h1 className="mt-5 font-serif text-4xl font-semibold tracking-tight sm:text-5xl">Konto</h1>
-
-      <div className="mt-8 grid gap-4">
-        <Section title="Dane konta">
+    <div>
+        <Space label="Profil" title="Twoje ustawienia" art="riko">
+          <Row label="Mój profil" detail="Awatar i odznaki" to="/statistics/profile" />
+          <ButtonLink to="/statistics/profile#gear" className="w-full">Zarządzaj postacią</ButtonLink>
+          <Row label="Nauka" detail="Odstępy powtórek" to="/study-settings" />
+          <div className="flex min-h-14 items-center justify-between">Motyw <ThemeToggle /></div>
+          <label className="flex min-h-14 flex-wrap items-center justify-between gap-2 border-t border-line">
+            Rozmiar menu
+            <select className="rounded-lg border border-line bg-surface px-3 py-2"
+              value={preferences.navigationScale} onChange={event => preferences.update({ navigationScale: Number(event.target.value) })}>
+              {navigationScales.map(scale => <option key={scale} value={scale}>{scale}%</option>)}
+            </select>
+          </label>
+          {Object.entries({ riko: 'Pokaż Riko', comments:'Komentarze Riko', animations:'Animacje Riko', rewards: 'Pokaż XP i nagrody', reduce: 'Ogranicz ruch' }).map(([key, title]) =>
+            <label key={key} className="flex min-h-12 cursor-pointer items-center justify-between border-t border-line">
+              {title}<input type="checkbox" className="size-5 accent-accent" checked={preferences[key]} onChange={e => preferences.update({ [key]: e.target.checked })} />
+            </label>)}
+          <p className="text-sm text-muted">Ukrycie nagród nie usuwa postępów. Ustawienia dotyczą tego urządzenia.</p>
+          {preferences.localOnly && <p role="alert">Ustawienia są dostępne tylko do zamknięcia strony.</p>}
+          <Row label="Konto" detail="Hasło i dane" to="#dane-konta" />
+          <Button className="mt-auto" variant="primary" onClick={() => preferences.update({ riko: false, reduce: true, rewards: false })}>Wybierz tryb spokojny</Button>
+        </Space>
+        <div className="mx-auto mt-8 grid max-w-2xl gap-4">
+        <Section id="dane-konta" title="Dane konta">
+          <Button className="mt-3" onClick={() => logout().catch(() => toast('Nie udało się potwierdzić wylogowania.', { type: 'error' }))}>Wyloguj się</Button>
           <dl className="mt-4 grid gap-3 text-[15px] sm:grid-cols-2">
             <div>
               <dt className="text-sm text-muted">Adres e-mail</dt>
@@ -165,7 +185,7 @@ export default function AccountPage() {
           </dl>
         </Section>
 
-        <Section title="Kopia zapasowa">
+        <Section id="kopia" title="Kopia zapasowa">
           <p className="mt-2 text-[15px] leading-relaxed text-muted text-pretty">
             Eksport obejmuje zestawy, fiszki, postępy, historię ocen i ustawienia nauki. Obrazki nie są eksportowane.
           </p>

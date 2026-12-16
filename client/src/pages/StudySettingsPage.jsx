@@ -200,9 +200,9 @@ export default function StudySettingsPage() {
 
   return (
     <div className="mx-auto max-w-3xl">
-      <Link to="/" className="-ml-1 inline-flex min-h-10 items-center gap-1.5 rounded-lg px-1 text-sm font-medium text-muted transition-colors hover:text-ink">
+      <Link to="/account" className="-ml-1 inline-flex min-h-10 items-center gap-1.5 rounded-lg px-1 text-sm font-medium text-muted transition-colors hover:text-ink">
         <ArrowLeft className="size-4" aria-hidden="true" />
-        Zestawy
+        Profil
       </Link>
       <div className="mt-4 flex items-center gap-3">
         <div className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-accent-soft text-accent">
@@ -214,7 +214,7 @@ export default function StudySettingsPage() {
         </div>
       </div>
 
-      <section className="mt-6 rounded-2xl border border-line bg-surface p-4 sm:p-5" aria-labelledby="rating-rules-title">
+      <section className="paper mt-6 p-5 sm:p-6" aria-labelledby="rating-rules-title">
         <h2 id="rating-rules-title" className="font-semibold">Jak odblokowują się przyciski?</h2>
         <p className="mt-2 text-sm leading-relaxed text-muted">
           Na nowym kierunku dostępne są wszystkie oceny. Później widoczne są wcześniejsze oceny i najwyżej jeden nowy przycisk.

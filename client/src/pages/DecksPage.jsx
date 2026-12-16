@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { BarChart3, CalendarDays, EllipsisVertical, Layers, Pencil, Play, Plus, Sparkles, Trash2, WifiOff } from 'lucide-react';
+import { BarChart3, EllipsisVertical, Layers, Pencil, Play, Plus, Sparkles, Trash2, WifiOff } from 'lucide-react';
 import { Link, useNavigate } from 'react-router';
+import { Space } from '../components/Space.jsx';
 import { DeckFormDialog } from '../components/DeckFormDialog.jsx';
 import { ConfirmDialog } from '../components/Dialog.jsx';
 import { Menu, MenuItem } from '../components/Menu.jsx';
@@ -12,7 +13,8 @@ import { cardsLabel, decksLabel, timeAgo, withCardsPhrase } from '../lib/utils.j
 
 function DeckTile({ deck, onEdit, onDelete }) {
   return (
-    <li className="group relative flex min-h-52 flex-col rounded-3xl border border-line bg-surface p-5 transition-[border-color,box-shadow,transform] duration-150 ease-out hover:-translate-y-0.5 hover:border-accent/35 hover:shadow-pop focus-within:border-accent/50 focus-within:ring-2 focus-within:ring-accent/20">
+    <li className="deck-tile group relative flex min-h-52 flex-col rounded-3xl border border-line bg-surface p-5 transition-[border-color,box-shadow,transform] duration-150 ease-out hover:-translate-y-0.5 hover:border-accent/35 hover:shadow-pop focus-within:border-accent/50 focus-within:ring-2 focus-within:ring-accent/20">
+      <img className="deck-art" alt="" loading="lazy" src={`/art/${['boat','bag','leaf'][deck.id % 3]}.webp`} />
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <h2 className="line-clamp-2 font-serif text-xl font-semibold leading-snug tracking-tight wrap-anywhere">
@@ -71,6 +73,7 @@ export default function DecksPage() {
   const toast = useToast();
   const { status, data, error, reload, setData } = useFetch('/decks');
   const [dialog, setDialog] = useState(null); // { type: 'create' } | { type: 'edit' | 'delete', deck }
+  const [query, search] = useState('');
   const [addingSample, setAddingSample] = useState(false);
 
   const decks = data?.decks ?? [];
@@ -107,16 +110,28 @@ export default function DecksPage() {
 
   return (
     <>
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+      {decks.length > 0 && <Space title="Moje zestawy">
+        <ul className="deck-list">
+          {decks.slice(0,4).map((deck,i) => <li key={deck.id}>
+            <Link to={'/decks/' + deck.id}>
+              <img src={'/art/' + ['boat','bag','leaf','book'][i] + '.webp'} width="66" height="66" alt="" />
+              <span><strong>{deck.name}</strong>{cardsLabel(deck.cardCount)}</span>
+              <span className="ml-auto text-2xl text-accent" aria-hidden="true">›</span>
+            </Link>
+          </li>)}
+        </ul>
+        <Link className="cta mt-auto" to="#biblioteka">Szukaj, dodaj lub importuj</Link>
+      </Space>}
+      <div id="biblioteka" className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
         <div className="min-w-0">
-          <h1 className="font-serif text-4xl font-semibold leading-tight tracking-tight sm:text-5xl">Twoje zestawy</h1>
+          {decks.length ? <h2 className="text-3xl">Biblioteka</h2> : <h1 className="text-4xl">Twoje zestawy</h1>}
           <p className="mt-1.5 min-h-6 text-sm leading-6 text-muted sm:text-[15px]">
             {status === 'ready' && decks.length > 0 ? `${decksLabel(decks.length)} · ${cardsLabel(totalCards)}` : null}
           </p>
         </div>
         {status === 'ready' ? (
           <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-            <ButtonLink to="/calendar" variant="secondary" icon={CalendarDays}>Kalendarz</ButtonLink>
+            <ButtonLink to="/account#kopia" variant="secondary">Importuj</ButtonLink>
             <ButtonLink to="/statistics" variant="secondary" icon={BarChart3}>Statystyki</ButtonLink>
             {decks.length > 0 ? (
               <Button variant="primary" icon={Plus} onClick={() => setDialog({ type: 'create' })}>
@@ -171,8 +186,10 @@ export default function DecksPage() {
         ) : null}
 
         {status === 'ready' && decks.length > 0 ? (
-          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {decks.map((deck) => (
+          <>
+          <input type="search" className="mb-5 min-h-12 w-full rounded-xl border border-line-strong bg-surface px-4" aria-label="Szukaj zestawu" placeholder="Szukaj zestawu" value={query} onChange={event => search(event.target.value)} />
+          <ul className="deck-results grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {decks.filter(deck => deck.name.toLocaleLowerCase('pl').includes(query.trim().toLocaleLowerCase('pl'))).map((deck) => (
               <DeckTile
                 key={deck.id}
                 deck={deck}
@@ -181,6 +198,8 @@ export default function DecksPage() {
               />
             ))}
           </ul>
+          <p role="status" className="no-results">Brak pasujących zestawów.</p>
+          </>
         ) : null}
       </div>
 

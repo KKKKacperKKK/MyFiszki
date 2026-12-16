@@ -1,9 +1,9 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
-import '@fontsource-variable/figtree/index.css';
-import '@fontsource-variable/fraunces/opsz.css';
+import './fonts.css';
 import './index.css';
+import './living.css';
 import App from './App.jsx';
 import { ToastProvider } from './components/Toast.jsx';
 import { AuthProvider } from './lib/auth.jsx';

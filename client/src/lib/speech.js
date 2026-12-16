@@ -180,7 +180,7 @@ function splitIntoChunks(text, maxLength = 180) {
  *   key — identyfikator wywołującego przycisku, lang — kod BCP-47 (np. 'pl-PL')
  * @returns {boolean} `false`, gdy przeglądarka nie obsługuje syntezy mowy albo tekst jest pusty
  */
-export function speak({ key, text, lang }) {
+export function speak({ key, text, lang, onError }) {
   if (!speechSupported) return false;
 
   const cleaned = String(text ?? '').replace(/[ \t]+/g, ' ').trim();
@@ -208,7 +208,10 @@ export function speak({ key, text, lang }) {
     if (index === chunks.length - 1) utterance.onend = finish;
     utterance.onerror = (event) => {
       // „interrupted”/„canceled” to skutek naszego własnego cancel() — nie są błędem.
-      if (event.error !== 'interrupted' && event.error !== 'canceled') finish();
+      if (session === mySession && event.error !== 'interrupted' && event.error !== 'canceled') {
+        finish();
+        onError?.();
+      }
     };
     return utterance;
   });

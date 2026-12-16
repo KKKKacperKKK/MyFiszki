@@ -1,15 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <style>
-    .back { fill: #c2410c; }
-    .front { fill: #1d1a16; }
-    .line { stroke: #f8f6f2; }
-    @media (prefers-color-scheme: dark) {
-      .back { fill: #fb8a4c; }
-      .front { fill: #f3efe9; }
-      .line { stroke: #12100e; }
-    }
-  </style>
-  <rect class="back" x="10" y="3.5" width="17" height="22" rx="4.5" transform="rotate(12 18.5 14.5)" />
-  <rect class="front" x="4.5" y="6.5" width="17" height="22" rx="4.5" />
-  <path class="line" d="M9.5 13.5h7M9.5 18.5h4.5" fill="none" stroke-width="2" stroke-linecap="round" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 38 32">
+  <style>svg { color: #005243 } @media (prefers-color-scheme: dark) { svg { color: #f5f5f1 } }</style>
+    <path fill="currentColor" d="M0 4Q0 1 3 1H9L16 10L10 18L7 14V25H3Q0 25 0 22ZM11 21L26 1H35Q38 1 38 4V22Q38 25 35 25H30V13L20 26H16Z"/>
+    <path fill="#ff6424" d="M0 26L7 27V31H3Q0 31 0 29ZM30 27L38 26V29Q38 31 35 31H30Z"/>
 </svg>

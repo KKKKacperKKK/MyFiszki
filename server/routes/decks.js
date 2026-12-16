@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { confirmReview, operationValid, receipt, rewardResult } from '../rewards.js';
 import { Router } from 'express';
 import express from 'express';
 import { HttpError, notFound, validationError } from '../errors.js';
@@ -26,7 +28,7 @@ const DECK_WITH_COUNT = `
   SELECT d.*, (SELECT COUNT(*) FROM cards c WHERE c.deck_id = d.id) AS card_count
     FROM decks d`;
 
-export function deckRoutes({ db, auth, uploads }) {
+export function deckRoutes({ db, auth, uploads, rewardsEnabled }) {
   const router = Router();
   router.use(auth.requireAuth);
 
@@ -122,8 +124,8 @@ export function deckRoutes({ db, auth, uploads }) {
            ON lp.user_id = d.user_id AND lp.card_id = c.id AND lp.direction = directions.direction
         WHERE d.user_id = ?
           AND (
-            (lp.next_review_at >= ? AND lp.next_review_at < ?)
-            ${includeOverdue ? 'OR lp.next_review_at < ? OR lp.next_review_at IS NULL' : ''}
+            (julianday(lp.next_review_at) >= julianday(?) AND julianday(lp.next_review_at) < julianday(?))
+            ${includeOverdue ? 'OR julianday(lp.next_review_at) < julianday(?) OR lp.next_review_at IS NULL' : ''}
           )
           ${deckId ? 'AND d.id = ?' : ''}
         ORDER BY d.name, c.id, directions.direction`,
@@ -174,7 +176,7 @@ export function deckRoutes({ db, auth, uploads }) {
          LEFT JOIN learning_progress lp
            ON lp.user_id = d.user_id AND lp.card_id = c.id AND lp.direction = directions.direction
         WHERE d.user_id = ?
-          AND (lp.next_review_at IS NULL OR lp.next_review_at <= ?)
+          AND (lp.next_review_at IS NULL OR julianday(lp.next_review_at) <= julianday(?))
           ${deckFilter}
         ORDER BY d.name, c.position, c.id, directions.direction`,
       req.user.id,
@@ -312,9 +314,16 @@ export function deckRoutes({ db, auth, uploads }) {
     }
     if (!cardId) throw notFound('Nie znaleziono fiszki.');
 
-    const progress = await db.transaction(async (tx) => {
+    const operation = req.body.operationId === undefined ? randomUUID() : req.body.operationId;
+    if (!operationValid(operation)) throw validationError({ operationId: 'Nieprawidłowy identyfikator oceny.' });
+    const user = req.user.id;
+    const result = await db.transaction(async (tx) => {
+      if (rewardsEnabled) {
+        const saved = await receipt(tx, user, operation, { deckId: deck.id, cardId, direction: reviewDirection, rating });
+        if (saved) return saved;
+      }
       const current = await tx.get(
-        `SELECT c.id
+        `SELECT c.id, c.front, c.back
            FROM cards c
            JOIN decks d ON d.id = c.deck_id
            WHERE c.id = ? AND c.deck_id = ? AND d.user_id = ?`,
@@ -374,17 +383,20 @@ export function deckRoutes({ db, auth, uploads }) {
         cardId,
         reviewDirection,
         rating,
-        new Date().toISOString(),
+        now.toISOString(),
       );
-      return progress;
+      const outcome = {
+        rating: progress.rating, unlockedRating: progress.unlocked_rating,
+        reviewDirection: progress.direction, nextReviewAt: progress.next_review_at,
+      };
+      if (rewardsEnabled) await confirmReview(tx, {
+        user, operation, deck: deck.id, card: current, previous: currentProgress, now, result: outcome,
+      });
+      return outcome;
     });
-
-    res.json({
-      rating: progress.rating,
-      unlockedRating: progress.unlocked_rating,
-      reviewDirection: progress.direction,
-      nextReviewAt: progress.next_review_at,
-    });
+    // Starszy klient otrzymuje dotychczasową odpowiedź, a punkty trafiają do rankingu od razu.
+    const settled = rewardsEnabled ? await rewardResult(db, user, operation, result) : result;
+    res.json(req.body.operationId ? settled : result);
   });
 
   router.patch('/:deckId', async (req, res) => {

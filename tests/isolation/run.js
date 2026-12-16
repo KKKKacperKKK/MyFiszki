@@ -193,7 +193,7 @@ if (phase === 'baseline') {
   const baseline = spawnSync('npm', ['--cache', '/scratch/npm', 'test'], { stdio: 'inherit', timeout: 60000 });
   const regression = spawnSync(process.execPath, [
     '--test', '--test-concurrency=1',
-    'tests/api.test.js', 'tests/study-api.test.js', 'tests/study-settings-api.test.js',
+    'tests/collection.test.js', 'tests/rewards-api.test.js', 'tests/api.test.js', 'tests/study-api.test.js', 'tests/study-settings-api.test.js',
     'tests/statistics-api.test.js', 'tests/card-import-api.test.js',
   ], { stdio: 'inherit', timeout: 45000 });
   assert.equal(baseline.status, 0, baseline.error?.message);

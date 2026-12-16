@@ -5,8 +5,8 @@
 
 /* ── Kroje pisma i animacje ─────────────────────────────────────────────── */
 @theme {
-  --font-sans: 'Figtree Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --font-serif: 'Fraunces Variable', ui-serif, Georgia, 'Times New Roman', serif;
+  --font-sans: 'IBM Plex Sans', system-ui, sans-serif;
+  --font-serif: 'Bricolage Grotesque', system-ui, sans-serif;
 
   --animate-card-next: card-next 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
   --animate-card-prev: card-prev 340ms cubic-bezier(0.22, 1, 0.36, 1) both;

@@ -6,7 +6,7 @@ import { getVoices, subscribeVoices } from './speech.js';
 /** Ustawia tytuł karty przeglądarki: „Zestawy · Fiszki”. */
 export function useDocumentTitle(title) {
   useEffect(() => {
-    document.title = title ? `${title} · Fiszki` : 'Fiszki';
+    document.title = title ? `${title} · MyFiszki` : 'MyFiszki';
   }, [title]);
 }
 

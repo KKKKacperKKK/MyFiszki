@@ -294,6 +294,22 @@ test('equivalent ISO offsets should select the same due directions', async (t) =
   assert.equal(batch.status, 200);
   assert.deepEqual(lesson.body.cards.map((card) => card.reviewDirection).sort(), ['en_pl', 'pl_en']);
   const directions = batch.body.cards.map((card) => card.reviewDirection).sort();
-  if (directions.length === 1 && directions[0] === 'pl_en') t.todo('AUD-18 · SQL porównuje tekst daty');
   assert.deepEqual(directions, ['en_pl', 'pl_en']);
+});
+
+test('plan miesiąca rozróżnia milisekundy po obu stronach północy w Warszawie', async t => {
+  const now = '2026-03-29T00:30:00.000Z';
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(now) });
+  const { db, request, stop } = await startFixture({ seeded: true });
+  t.after(() => stop());
+  await db.run(
+    "INSERT OR REPLACE INTO learning_progress VALUES (1,110,'pl_en',2,2,?,?), (1,110,'en_pl',2,2,?,?)",
+    '2026-03-31T23:59:59.999+02:00', now, '2026-03-31T18:00:00.000-04:00', now,
+  );
+  for (const [month, day, direction] of [['03','31','pl_en'],['04','01','en_pl']]) {
+    const response = await request('GET', '/api/decks/calendar?deckId=11&month=2026-' + month, { token: accounts[0].token });
+    assert.equal(response.status, 200);
+    const entries = response.body.days.flatMap(d => d.entries.map(entry => [d.date, entry.direction]));
+    assert.deepEqual(entries, [['2026-' + month + '-' + day, direction]]);
+  }
 });

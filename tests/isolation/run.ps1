@@ -15,23 +15,23 @@ if ($platform -cne 'linux/amd64') { throw 'Expected desktop-linux / linux/amd64'
 $repo = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
 $files = @(
     'package.json', 'package-lock.json',
-    'server/app.js', 'server/auth.js', 'server/blob-store.js', 'server/config.js',
-    'server/data-transfer.js', 'server/db.js', 'server/errors.js', 'server/leitner.js',
+    'server/collection.js', 'shared/collection.js', 'server/rewards.js', 'server/app.js', 'server/auth.js', 'server/blob-store.js', 'server/config.js',
+    'server/data-transfer.js', 'server/db.js', 'server/display-name.js', 'server/errors.js', 'server/leitner.js',
     'server/sample-deck.js', 'server/serializers.js', 'server/statistics.js',
     'server/study-calendar.js', 'server/study-settings.js', 'server/uploads.js', 'server/validation.js',
     'server/routes/auth.js', 'server/routes/cards.js', 'server/routes/data.js',
     'server/routes/decks.js', 'server/routes/statistics.js', 'server/routes/study-settings.js',
     'shared/calendar-time.js', 'shared/card-import.js', 'shared/constants.js',
     'shared/data-transfer.js', 'shared/study-settings.js',
-    'client/src/lib/speech.js', 'client/src/lib/utils.js',
+    'client/src/lib/dialogue.js', 'tests/collection.test.js', 'tests/collection-fixture.mjs', 'client/src/lib/practice.js', 'tests/practice.test.js', 'client/src/lib/speech.js', 'client/src/lib/utils.js',
     'tests/leitner.test.js', 'tests/blob-store.test.js', 'tests/speech.test.js',
     'tests/study-calendar.test.js', 'tests/calendar-time.test.js', 'tests/study-settings.test.js',
     'tests/statistics.test.js', 'tests/card-import.test.js', 'tests/card-search.test.js',
     'tests/data-transfer.test.js',
-    'tests/api.test.js', 'tests/study-api.test.js', 'tests/study-settings-api.test.js',
+    'tests/rewards-api.test.js', 'tests/api.test.js', 'tests/study-api.test.js', 'tests/study-settings-api.test.js',
     'tests/statistics-api.test.js', 'tests/card-import-api.test.js',
     'tests/isolation/Dockerfile', 'tests/isolation/start.sh', 'tests/isolation/loopback.nft',
-    'tests/isolation/run.js', 'tests/isolation/fixture.js', 'tests/isolation/harness.js', 'tests/isolation/schema.sql',
+    'sql/schema-v2.sql', 'tests/isolation/run.js', 'tests/isolation/fixture.js', 'tests/isolation/harness.js', 'tests/isolation/schema.sql',
     'tests/isolation/sample-images-data.js'
 )
 $runId = [guid]::NewGuid().ToString('N')

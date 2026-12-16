@@ -119,8 +119,9 @@ export function AuthProvider({ children }) {
       error: state.error,
       notice,
 
-      async login(email, password) {
-        await identityLogin(email, password);
+      async login(email, password, rememberMe) {
+        if (import.meta.env.MODE === 'demo') await identityLogin(email, password, rememberMe);
+        else await identityLogin(email, password);
         setNotice(null);
         await loadAppUser();
       },

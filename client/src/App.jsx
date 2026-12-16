@@ -1,5 +1,10 @@
+import { Profile, Celebrations } from './components/Collection.jsx';
 import { WifiOff } from 'lucide-react';
 import { Navigate, Route, Routes, useLocation } from 'react-router';
+import { PreferencesProvider } from './lib/preferences.jsx';
+import HomePage from './pages/HomePage.jsx';
+import PracticePage from './pages/PracticePage.jsx';
+import { Rewards } from './components/Rewards.jsx';
 import { Layout } from './components/Layout.jsx';
 import { Button, Logo, Spinner, StatePanel } from './components/ui.jsx';
 import { useAuth } from './lib/auth.jsx';
@@ -12,6 +17,7 @@ import NotFoundPage from './pages/NotFoundPage.jsx';
 import StudyPage from './pages/StudyPage.jsx';
 import StatisticsPage from './pages/StatisticsPage.jsx';
 import StudySettingsPage from './pages/StudySettingsPage.jsx';
+import WelcomePage from './pages/WelcomePage.jsx';
 
 /** Niezalogowany użytkownik trafia na ekran logowania; po zalogowaniu wraca tam, dokąd zmierzał. */
 function RedirectToLogin() {
@@ -53,6 +59,7 @@ export default function App() {
   if (status === 'anonymous') {
     return (
       <Routes>
+        <Route index element={<WelcomePage />} />
         <Route path="/login" element={<AuthPage mode="login" />} />
         <Route path="/register" element={<AuthPage mode="register" />} />
         <Route path="/forgot-password" element={<AuthPage mode="forgot" />} />
@@ -63,9 +70,14 @@ export default function App() {
 
   // Klucz z identyfikatorem użytkownika: po zmianie konta wszystkie strony wczytują dane od nowa.
   return (
-    <Routes key={user.id}>
+    <PreferencesProvider key={user.id} userId={user.id + ":" + user.createdAt}>
+    <Routes>
       <Route element={<Layout />}>
-        <Route index element={<DecksPage />} />
+        <Route index element={<HomePage />} />
+        <Route path="decks" element={<DecksPage />} />
+        <Route path="decks/:deckId/practice/:mode" element={<PracticePage />} />
+        <Route path="statistics/profile/:handle?" element={<Profile />} />
+        <Route path="statistics/ranking" element={<Rewards ranking />} />
         <Route path="statistics" element={<StatisticsPage />} />
         <Route path="study-settings" element={<StudySettingsPage />} />
         <Route path="decks/:deckId" element={<DeckPage />} />
@@ -78,5 +90,7 @@ export default function App() {
       <Route path="login" element={<RedirectAfterLogin />} />
       <Route path="register" element={<RedirectAfterLogin />} />
     </Routes>
+      <Celebrations />
+    </PreferencesProvider>
   );
 }

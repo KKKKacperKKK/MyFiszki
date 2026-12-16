@@ -55,7 +55,7 @@ export function Dialog({ title, onClose, busy = false, dismissOnBackdrop = true,
       onClose={() => {
         // Zdarzenie „close” po naszym własnym close() ignorujemy; reagujemy tylko wtedy,
         // gdy okno zamknęła przeglądarka (np. po dwukrotnym naciśnięciu Esc).
-        if (!dialogRef.current?.open) onClose();
+        if (dialogRef.current && !dialogRef.current.open) onClose();
       }}
       onMouseDown={(event) => {
         pressedOnBackdrop.current = event.target === dialogRef.current;
@@ -66,7 +66,7 @@ export function Dialog({ title, onClose, busy = false, dismissOnBackdrop = true,
         if (dismissOnBackdrop && pressedOnBackdrop.current && event.target === dialogRef.current) requestClose();
       }}
       className={cx(
-        'm-auto max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] overflow-hidden rounded-3xl border border-line bg-surface p-0 text-ink shadow-pop animate-dialog-in',
+        'living-dialog m-auto max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] overflow-hidden rounded-3xl border border-line bg-surface p-0 text-ink shadow-pop animate-dialog-in',
         WIDTHS[size],
       )}
     >

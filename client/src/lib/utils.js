@@ -13,6 +13,8 @@ export function plural(count, one, few, many) {
 }
 
 export const cardsLabel = (count) => `${count} ${plural(count, 'fiszka', 'fiszki', 'fiszek')}`;
+export const ratingsLabel = (count) => `${count} ${plural(count, 'ocena', 'oceny', 'ocen')}`;
+export const directionsLabel = (count) => `${count} ${plural(count, 'kierunek', 'kierunki', 'kierunków')}`;
 export const decksLabel = (count) => `${count} ${plural(count, 'zestaw', 'zestawy', 'zestawów')}`;
 
 /** Filtrowanie fiszek po treści awersu lub rewersu, bez rozróżniania wielkości liter. */

@@ -44,6 +44,7 @@ function Face({ side, card, text, lang, showImage, hidden, flipButtonRef }) {
       aria-label={isBack ? 'Rewers fiszki' : 'Awers fiszki'}
       // Niewidoczna strona jest wyłączona z nawigacji klawiaturą i czytników ekranu.
       inert={hidden}
+      aria-hidden={hidden}
       className={cx(
         'flip-face flex flex-col overflow-hidden rounded-[28px] border shadow-card',
         isBack ? 'flip-face--back border-card-back-line bg-card-back' : 'border-line bg-card-front',
@@ -64,7 +65,7 @@ function Face({ side, card, text, lang, showImage, hidden, flipButtonRef }) {
             <p
               lang={lang}
               dir="auto"
-              className={cx('w-full whitespace-pre-wrap font-serif wrap-anywhere', textClass(text, showImage))}
+              className={cx('w-full whitespace-pre-wrap font-sans wrap-anywhere', textClass(text, showImage))}
             >
               {text}
             </p>
@@ -77,10 +78,10 @@ function Face({ side, card, text, lang, showImage, hidden, flipButtonRef }) {
         <button
           ref={flipButtonRef}
           type="button"
-          className="inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium text-muted transition-colors hover:text-ink"
+          className="turn-card inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium text-muted transition-colors hover:text-ink"
         >
           <RotateCw className="size-3.5" aria-hidden="true" />
-          Odwróć
+          Odwróć fiszkę
         </button>
       </footer>
     </section>

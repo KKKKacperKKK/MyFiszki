@@ -1,10 +1,12 @@
-import { useId } from 'react';
+import { useId, useEffect } from 'react';
 import { BarChart3, Clock3, Flame, Trophy, WifiOff } from 'lucide-react';
 import { Button, Skeleton, StatePanel } from '../components/ui.jsx';
 import { useDocumentTitle, useFetch } from '../lib/hooks.js';
 import { cardsLabel, plural } from '../lib/utils.js';
 
-const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Warsaw';
+import { dateKeyInTimeZone, STUDY_TIME_ZONE as timeZone } from '../../../shared/calendar-time.js';
+import { Rewards } from '../components/Rewards.jsx';
+import { Goal, Week } from '../components/Progress.jsx';
 const STATUS_LABELS = [
   { key: 'notLearned', label: 'Nienauczone', className: 'bg-line-strong' },
   { key: 'inProgress', label: 'W trakcie', className: 'bg-warning' },
@@ -171,13 +173,28 @@ function RatingDistribution({ distribution }) {
 }
 
 export default function StatisticsPage() {
-  useDocumentTitle('Statystyki');
+  useDocumentTitle('Postępy');
   const { status, data, error, reload } = useFetch(`/stats?timeZone=${encodeURIComponent(timeZone)}`);
+
+  const lastDate = data?.days.at(-1)?.date;
+  useEffect(() => {
+    if (!lastDate) return;
+    function checkDate() {
+      if (dateKeyInTimeZone(new Date(), timeZone) !== lastDate) reload();
+    }
+    const timer = setInterval(checkDate, 30000);
+    window.addEventListener('focus', checkDate);
+    return () => { clearInterval(timer); window.removeEventListener('focus', checkDate); };
+  }, [lastDate, reload]);
+
+  useEffect(() => {
+    if (status === 'ready' && window.location.hash === '#cel') document.getElementById('cel')?.scrollIntoView();
+  }, [status]);
 
   return (
     <>
-      <header className="mb-7">
-        <h1 className="font-serif text-4xl font-semibold leading-tight tracking-tight sm:text-5xl">Statystyki</h1>
+      <header className="sr-only">
+        {status !== 'ready' && <h1>Postępy</h1>}
         {status === 'ready' ? (
           <p className="mt-2 text-sm text-muted sm:text-[15px]">
             {cardsLabel(data.totals.words)} · {reviewLabel(data.totals.reviews)} łącznie
@@ -212,7 +229,9 @@ export default function StatisticsPage() {
 
       {status === 'ready' ? (
         <div className="space-y-5">
-          <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="Podsumowanie nauki">
+          <Rewards stats={data} />
+          <div className="paper progress-grid"><Goal today={data.totals.reviewsToday} /><Week days={data.days} /></div>
+          <section id="passa" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="Podsumowanie nauki">
             <StatCard
               icon={Flame}
               label="Aktualna passa"
@@ -222,7 +241,7 @@ export default function StatisticsPage() {
                 : streakLabel(data.streak.current)}
             />
             <StatCard icon={Trophy} label="Najdłuższa passa" value={data.streak.longest} detail={streakLabel(data.streak.longest)} />
-            <StatCard icon={BarChart3} label="Powtórki dzisiaj" value={data.totals.reviewsToday} detail="ocenione kierunki" />
+            <StatCard icon={BarChart3} label="Powtórki dzisiaj" value={data.totals.reviewsToday} detail="zapisane oceny" />
             <StatCard icon={Clock3} label="Do powtórki teraz" value={data.due.now} detail={`Następne 7 dni: ${data.due.next7Days}`} />
           </section>
 

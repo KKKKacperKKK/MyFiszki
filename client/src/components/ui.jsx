@@ -8,7 +8,7 @@ const BUTTON_BASE =
   'inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-xl font-medium transition-[color,background-color,border-color,box-shadow,transform] duration-150 ease-out select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 disabled:active:scale-100';
 
 const BUTTON_VARIANTS = {
-  primary: 'bg-accent text-on-accent hover:bg-accent-strong active:brightness-95',
+  primary: 'press bg-accent text-on-accent hover:bg-accent-strong active:brightness-95',
   secondary: 'border border-line-strong bg-surface text-ink hover:border-accent/50 hover:bg-subtle active:bg-line',
   ghost: 'text-muted hover:bg-subtle hover:text-ink active:bg-line',
   danger: 'bg-danger text-on-danger hover:bg-danger/90 active:bg-danger/80',
@@ -191,11 +191,8 @@ export function Skeleton({ className }) {
 }
 
 export function Logo({ className }) {
-  return (
-    <svg viewBox="0 0 32 32" className={className} aria-hidden="true">
-      <rect className="fill-accent" x="10" y="3.5" width="17" height="22" rx="4.5" transform="rotate(12 18.5 14.5)" />
-      <rect className="fill-ink" x="4.5" y="6.5" width="17" height="22" rx="4.5" />
-      <path className="stroke-canvas" d="M9.5 13.5h7M9.5 18.5h4.5" fill="none" strokeWidth="2" strokeLinecap="round" />
-    </svg>
-  );
+  return <svg viewBox="0 0 38 32" className={className} aria-hidden="true">
+    <path fill="currentColor" d="M0 4Q0 1 3 1H9L16 10L10 18L7 14V25H3Q0 25 0 22ZM11 21L26 1H35Q38 1 38 4V22Q38 25 35 25H30V13L20 26H16Z"/>
+    <path fill="#ff6424" d="M0 26L7 27V31H3Q0 31 0 29ZM30 27L38 26V29Q38 31 35 31H30Z"/>
+  </svg>;
 }

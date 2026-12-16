@@ -3,6 +3,7 @@ import path from 'node:path';
 import compression from 'compression';
 import express from 'express';
 import multer from 'multer';
+import { rewardRoutes } from './rewards.js';
 import { createAuth } from './auth.js';
 import { openDatabase } from './db.js';
 import { HttpError } from './errors.js';
@@ -85,7 +86,7 @@ export async function createApp(config, {
   const db = await connectDatabase(config);
   const auth = createAuth({ db, verifyIdentity: identity?.verify });
   const uploads = createUploads(config, imageStore);
-  const services = { db, auth, uploads, limits: config.limits, deleteIdentity: identity?.deleteUser };
+  const services = { rewardsEnabled: config.rewardsEnabled, db, auth, uploads, limits: config.limits, deleteIdentity: identity?.deleteUser };
 
   const app = express();
   app.disable('x-powered-by');
@@ -122,6 +123,7 @@ export async function createApp(config, {
   api.use('/auth', authRoutes(services));
   api.use('/data', dataRoutes(services));
   api.use('/decks', deckRoutes(services));
+  api.use('/rewards', rewardRoutes(services));
   api.use('/stats', statisticsRoutes(services));
   api.use('/study', studySettingsRoutes(services));
   api.use('/cards', cardRoutes(services));

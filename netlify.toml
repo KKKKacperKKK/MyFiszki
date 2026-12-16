@@ -5,9 +5,6 @@
 [build.environment]
   NODE_VERSION = "22"
 
-[context.dev.environment]
-  IDENTITY_URL = "https://myyfiszki.netlify.app/.netlify/identity"
-
 [dev]
   command = "npm run dev:services"
   targetPort = 5173

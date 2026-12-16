@@ -1,6 +1,10 @@
+import { Riko } from '../components/Riko.jsx';
+import { StudyProgress } from '../components/StudyProgress.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, Languages, ListRestart, PartyPopper, RotateCcw, SearchX, Shuffle, SquareStack, WifiOff } from 'lucide-react';
 import { useParams } from 'react-router';
+import { Navigation, Wordmark } from '../components/Layout.jsx';
+import { usePreferences } from '../lib/preferences.jsx';
 import { FlipCard } from '../components/FlipCard.jsx';
 import { popoverPanelClass, usePopover } from '../components/Menu.jsx';
 import { SpeechLanguagePicker } from '../components/SpeechLanguagePicker.jsx';
@@ -27,10 +31,13 @@ function releasePointerFocus(event) {
 }
 
 /** Pełnoekranowa rama trybu nauki: pasek z nazwą zestawu, narzędzia i pasek postępu. */
-function StudyShell({ deckId, title, toolbar, progress = 0, children }) {
+function StudyShell({ deckId, title, toolbar, flipped, finished, children }) {
+  const { riko } = usePreferences();
   return (
-    <div className="flex h-dvh flex-col overflow-hidden" onClickCapture={releasePointerFocus}>
+    <div className="session study-shell ambient-background flex h-dvh flex-col overflow-hidden" onClickCapture={releasePointerFocus}>
+      <Navigation />
       <header className="flex h-14 shrink-0 items-center gap-1 px-2 sm:h-16 sm:px-4">
+        <Wordmark />
         <IconLink to={`/decks/${deckId}`} label="Wróć do zestawu" icon={ArrowLeft} />
         <p className="min-w-0 flex-1 truncate px-1 text-[15px] font-medium sm:text-base">{title}</p>
         <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
@@ -38,11 +45,11 @@ function StudyShell({ deckId, title, toolbar, progress = 0, children }) {
           <ThemeToggle />
         </div>
       </header>
-      <div className="h-1 shrink-0 bg-subtle" aria-hidden="true">
-        {/* Szerokość ustawiana przez CSSOM (React), więc nie wymaga 'unsafe-inline' w polityce CSP. */}
-        <div className="h-full rounded-r-full bg-accent transition-[width] duration-300 ease-out" style={{ width: `${progress * 100}%` }} />
+      <div className="study-area">
+        {children}
+        {riko && <aside>{!finished && <Riko action={flipped ? "study" : "idle"} className="riko-classic" />}<h2 className="text-xl wrap-anywhere">{title}</h2>
+          <p className="mt-2 text-muted">Nauka klasyczna · Bez ocen i XP</p></aside>}
       </div>
-      {children}
     </div>
   );
 }
@@ -81,6 +88,7 @@ function LanguagePopover({ deck, detected, onChange }) {
 }
 
 function StudySession({ deck, cards, onLanguageChange }) {
+  const { riko } = usePreferences();
   const cardsById = useMemo(() => new Map(cards.map((card) => [card.id, card])), [cards]);
   const originalOrder = useMemo(() => cards.map((card) => card.id), [cards]);
 
@@ -224,10 +232,9 @@ function StudySession({ deck, cards, onLanguageChange }) {
     : `Fiszka ${shownNumber} z ${total}. ${flipped ? `Rewers: ${card.back}` : `Awers: ${card.front}`}`;
 
   return (
-    <StudyShell
+    <StudyShell flipped={flipped} finished={finished}
       deckId={deck.id}
       title={deck.name}
-      progress={shownNumber / total}
       toolbar={
         <>
           {isShuffled ? (
@@ -252,12 +259,20 @@ function StudySession({ deck, cards, onLanguageChange }) {
           {announcement}
         </p>
 
+        <div className="mb-3 w-full max-w-3xl">
+          <StudyProgress completed={finished ? total : position} total={total}
+            label="Postęp nauki klasycznej"
+            description={finished ? `Zakończono zestaw. Fiszki: ${total}.` :
+              `Fiszka ${shownNumber} z ${total}. Przed bieżącą fiszką: ${position}.`} />
+        </div>
+
         {/* Karta rośnie do 34rem wysokości; na wyższych ekranach karta i nawigacja są razem wyśrodkowane. */}
         <div className="flex max-h-[34rem] min-h-0 w-full max-w-3xl flex-1 items-center justify-center">
           {finished ? (
             <div className="flex max-w-md flex-col items-center px-2 text-center animate-card-next">
               <div className="mb-5 flex size-16 items-center justify-center rounded-full bg-accent-soft text-accent">
-                <PartyPopper className="size-7" aria-hidden="true" />
+                {riko ? <Riko action="finish" className="riko-end" />
+                  : <PartyPopper className="size-7" aria-hidden="true" />}
               </div>
               <h2 className="font-serif text-3xl font-semibold tracking-tight text-balance sm:text-4xl">To już wszystkie fiszki!</h2>
               <p className="mt-2 text-[15px] text-muted">Za Tobą {cardsLabel(total)} z tego zestawu.</p>

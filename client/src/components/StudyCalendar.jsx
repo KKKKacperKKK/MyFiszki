@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight, Clock } from 'lucide-react';
 import { Button } from './ui.jsx';
+import { LessonList } from './LessonList.jsx';
 import { cx } from '../lib/utils.js';
 import { calendarLessonTimes, STUDY_TIME_ZONE } from '../../../shared/calendar-time.js';
 
@@ -186,7 +187,7 @@ export default function StudyCalendar({
         <h3 className="font-semibold capitalize">{dateLabel(selectedDate, { weekday: 'long', day: 'numeric', month: 'long' })}</h3>
         {startError ? <p className="mt-2 text-sm text-danger" role="alert">{startError}</p> : null}
         {selectedLessons.length ? (
-          <ul className="mt-3 grid gap-2">
+          <LessonList key={selectedDate} count={selectedLessons.length} label="Lekcje wybranego dnia" className="mt-3">
             {selectedLessons.map((lesson) => {
               const lessonTimes = calendarLessonTimes(lesson.entries, { now, timeZone });
               return (
@@ -217,10 +218,14 @@ export default function StudyCalendar({
               </li>
               );
             })}
-          </ul>
+          </LessonList>
         ) : (
           <p className="mt-2 text-sm text-muted">Na ten dzień nie ma zaplanowanych powtórek.</p>
         )}
+        {selectedLessons.length > 0 && <p className="mt-3 text-sm text-muted">
+          {isSelectedToday ? 'Pozostało lekcji' : 'Zaplanowane lekcje'} · {selectedLessons.length}
+          {selectedLessons.length > 3 && ' · Przewiń listę, aby zobaczyć kolejne'}
+        </p>}
         {globalCalendar && isSelectedToday && selectedLessons.length > 1 ? (
           <Button
             className="mt-3 w-full"

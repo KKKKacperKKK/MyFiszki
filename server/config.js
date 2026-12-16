@@ -23,6 +23,7 @@ function toTrustProxy(value) {
 /** Buduje konfigurację ze zmiennych środowiskowych. */
 export function loadConfig(env = process.env) {
   return {
+    rewardsEnabled: toBool(env.MYFISZKI_REWARDS),
     port: toInt(env.PORT, 3000),
     host: env.HOST || '0.0.0.0',
 

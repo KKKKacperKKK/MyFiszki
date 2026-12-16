@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
-import { ArrowLeft, CircleHelp, Download, GraduationCap, Pencil, Play, Plus, SearchX, SquareStack, Trash2, Upload, Volume2, WifiOff } from 'lucide-react';
+import { ArrowLeft, CircleHelp, Download, Pencil, Plus, SearchX, SquareStack, Trash2, Upload, Volume2, WifiOff } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router';
+import { Row, Space } from '../components/Space.jsx';
 import { CardFormDialog } from '../components/CardFormDialog.jsx';
 import { CardImage } from '../components/CardImage.jsx';
 import { CardImportDialog, CardImportHelpDialog } from '../components/CardImportDialog.jsx';
@@ -151,7 +152,7 @@ export default function DeckPage() {
         title={missing ? 'Nie znaleziono zestawu' : 'Nie udało się wczytać zestawu'}
         actions={
           missing ? (
-            <ButtonLink to="/" variant="primary">
+            <ButtonLink to="/decks" variant="primary">
               Wróć do zestawów
             </ButtonLink>
           ) : (
@@ -194,7 +195,7 @@ export default function DeckPage() {
       if (card.image?.kind === 'upload') forgetPrivateImage(card.image.src);
     });
     toast(`Usunięto zestaw „${deck.name}”.`);
-    navigate('/', { replace: true });
+    navigate('/decks', { replace: true });
   }
 
   function handleCardsImported({ added, skipped }) {
@@ -205,14 +206,22 @@ export default function DeckPage() {
 
   return (
     <>
-      <Link to="/" className="-ml-1 inline-flex items-center gap-1.5 rounded-lg px-1 py-0.5 text-sm font-medium text-muted transition-colors hover:text-ink">
+      {cards.length > 0 && <Space title={deck.name} label="Zestaw" className="deck-space">
+        <p className="my-5 text-muted">{cardsLabel(cards.length)} · {languageName(deck.frontLang === AUTO ? detected.front : deck.frontLang)} / {languageName(deck.backLang === AUTO ? detected.back : deck.backLang)}</p>
+        <Row label="Klasyczna" detail="Odwracaj" to={`/decks/${deck.id}/study`} />
+        <Row label="Wpisywanie" detail="Bez ocen" to={`/decks/${deck.id}/practice/type`} />
+        <Row label="Słuchanie" detail="Bez ocen" to={`/decks/${deck.id}/practice/listen`} />
+        <Row label="Zarządzaj" detail="Fiszki i eksport" to="#zarzadzaj" />
+        <Link className="cta mt-auto" to={`/decks/${deck.id}/lesson`}>Powtórki z planu dnia</Link>
+      </Space>}
+      <Link id="zarzadzaj" to="/decks" className="-ml-1 inline-flex items-center gap-1.5 rounded-lg px-1 py-0.5 text-sm font-medium text-muted transition-colors hover:text-ink">
         <ArrowLeft className="size-4" aria-hidden="true" />
         Zestawy
       </Link>
 
       <header className="mt-5">
         <div className="flex items-start justify-between gap-4">
-          <h1 className="min-w-0 font-serif text-4xl font-semibold leading-[1.1] tracking-tight text-balance wrap-anywhere sm:text-5xl">{deck.name}</h1>
+          {cards.length ? <h2 className="min-w-0 text-3xl wrap-anywhere">Zarządzaj zestawem</h2> : <h1 className="min-w-0 text-4xl wrap-anywhere">{deck.name}</h1>}
           <div className="-mr-2 flex shrink-0 gap-0.5 sm:mt-1.5">
             <IconButton label="Edytuj zestaw" icon={Pencil} onClick={() => setDialog({ type: 'edit-deck' })} />
             <IconButton label="Usuń zestaw" icon={Trash2} variant="danger-ghost" onClick={() => setDialog({ type: 'delete-deck' })} />
@@ -249,13 +258,7 @@ export default function DeckPage() {
 
         {cards.length > 0 ? (
           <div className="mt-7 flex flex-wrap items-center gap-3">
-            <ButtonLink to={`/decks/${deck.id}/study`} variant="primary" size="lg" icon={Play}>
-              Ucz się
-            </ButtonLink>
-            <ButtonLink to={`/decks/${deck.id}/lesson`} size="lg" icon={GraduationCap}>
-              Lekcja
-            </ButtonLink>
-            <Button size="lg" icon={Plus} onClick={() => setDialog({ type: 'add-card' })}>
+            <Button size="lg" variant="primary" icon={Plus} onClick={() => setDialog({ type: 'add-card' })}>
               Dodaj fiszkę
             </Button>
             <ExportDeckAction onExport={() => setDialog({ type: 'export-deck' })} />

@@ -11,5 +11,5 @@
   var root = document.documentElement;
   root.classList.toggle('dark', dark);
   var meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', dark ? '#12100e' : '#f8f6f2');
+  if (meta) meta.setAttribute('content', dark ? '#14201f' : '#f5f4f0');
 })();
